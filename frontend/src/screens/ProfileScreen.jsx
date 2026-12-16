@@ -1,5 +1,5 @@
 import { useEffect, useState} from "react";
-import {API_URL} from "../api";
+import { apiFetch } from "../api";
 import { formatFieldErrors, describeFetchError } from "../errorMessages";
 import { requiredError, positiveError } from "../formValidation";
 import ErrorMessage from "../components/ErrorMessage.jsx";
@@ -21,14 +21,14 @@ function validate({ heightIn, sex }) {
     return errors;
 }
 
-export default function ProfileScreen({ onSaved }) {
+export default function ProfileScreen({ onSaved, onLogout }) {
     const [heightIn, setHeightIn] = useState("");
     const [sex, setSex] = useState("MALE");
     const [message, setMessage] = useState("");
     const [formErrors, setFormErrors] = useState([]);
 
     useEffect(() => {
-        fetch(`${API_URL}/api/profile`)
+        apiFetch(`/api/profile`)
             .then((res) => {
                 if (res.status === 404) return null;
                 if (!res.ok) throw new Error(`Server error: ${res.status}`);
@@ -57,7 +57,7 @@ export default function ProfileScreen({ onSaved }) {
         setFormErrors([]);
         setMessage("");
 
-        fetch(`${API_URL}/api/profile`, {
+        apiFetch(`/api/profile`, {
             method: "PUT",
             headers: {"Content-Type": "application/json"},
             body: JSON.stringify({ heightIn: Number(heightIn), sex}),
@@ -113,6 +113,11 @@ export default function ProfileScreen({ onSaved }) {
                 {message && <p>{message}</p>}
                 <ErrorMessage messages={formErrors} />
             </div>
+            {onLogout && (
+                <button type="button" className="btn-block" onClick={onLogout}>
+                    Log out
+                </button>
+            )}
         </section>
     );
 }

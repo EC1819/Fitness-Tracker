@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { API_URL } from "../api";
+import { apiFetch } from "../api";
 import { describeFetchError } from "../errorMessages";
 import WorkoutList from "../components/WorkoutList.jsx";
 import Modal from "../components/Modal.jsx";
@@ -13,7 +13,7 @@ export default function WorkoutsScreen() {
     const [isAddOpen, setIsAddOpen] = useState(false);
 
     function fetchWorkouts() {
-        return fetch(`${API_URL}/api/workouts`)
+        return apiFetch(`/api/workouts`)
             .then((res) => {
                 if (!res.ok) throw new Error(`Server error: ${res.status}`);
                 return res.json();

@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { API_URL } from "../api";
+import { apiFetch } from "../api";
 import { formatFieldErrors, describeFetchError } from "../errorMessages";
 import { requiredError, positiveError } from "../formValidation";
 import ErrorMessage from "./ErrorMessage.jsx";
@@ -64,7 +64,7 @@ export default function MeasurementForm({ onSaved, onCancel }) {
 
         setFormErrors([]);
 
-        fetch(`${API_URL}/api/measurements`, {
+        apiFetch(`/api/measurements`, {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({

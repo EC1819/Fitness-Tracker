@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { API_URL } from "../api";
+import { apiFetch } from "../api";
 import { formatFriendlyDate } from "../dateUtils";
 import { describeFetchError } from "../errorMessages";
 import MetricsCard from "../components/MetricsCard.jsx";
@@ -40,7 +40,7 @@ export default function HomeScreen() {
     const [workoutsErrorMsg, setWorkoutsErrorMsg] = useState("");
 
     function fetchMeasurements() {
-        return fetch(`${API_URL}/api/measurements`)
+        return apiFetch(`/api/measurements`)
             .then((res) => {
                 if (!res.ok) throw new Error(`Server error: ${res.status}`);
                 return res.json();
@@ -56,7 +56,7 @@ export default function HomeScreen() {
     }
 
     function fetchMetrics() {
-        return fetch(`${API_URL}/api/metrics`)
+        return apiFetch(`/api/metrics`)
             .then((res) => {
                 if (res.status === 404) return null;
                 if (!res.ok) throw new Error(`Server error: ${res.status}`);
@@ -77,7 +77,7 @@ export default function HomeScreen() {
     }
 
     function fetchWorkouts() {
-        return fetch(`${API_URL}/api/workouts`)
+        return apiFetch(`/api/workouts`)
             .then((res) => {
                 if (!res.ok) throw new Error(`Server error: ${res.status}`);
                 return res.json();

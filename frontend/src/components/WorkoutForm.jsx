@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { API_URL } from "../api";
+import { apiFetch } from "../api";
 import { formatFieldErrors, describeFetchError } from "../errorMessages";
 import { requiredError, positiveError } from "../formValidation";
 import { exerciseNameKey } from "../exerciseNames";
@@ -126,7 +126,7 @@ export default function WorkoutForm({ onSaved, onCancel }) {
 
         setFormErrors([]);
 
-        fetch(`${API_URL}/api/workouts`, {
+        apiFetch(`/api/workouts`, {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({

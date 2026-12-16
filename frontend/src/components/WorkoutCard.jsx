@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { API_URL } from "../api";
+import { apiFetch } from "../api";
 import { formatFriendlyDate } from "../dateUtils";
 import { describeFetchError } from "../errorMessages";
 import { exerciseNameKey } from "../exerciseNames";
@@ -54,7 +54,7 @@ export default function WorkoutCard({ workout, onDeleted }) {
         if (!confirmed) return;
 
         setDeleteErrorMsg("");
-        fetch(`${API_URL}/api/workouts/${workout.id}`, { method: "DELETE" })
+        apiFetch(`/api/workouts/${workout.id}`, { method: "DELETE" })
             .then((res) => {
                 if (!res.ok) throw new Error(`Server error: ${res.status}`);
                 onDeleted();

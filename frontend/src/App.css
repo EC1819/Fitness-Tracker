@@ -16,8 +16,12 @@ header h1 {
 .theme-toggle {
   grid-column: 3;
   justify-self: end;
-  font-size: 13px;
-  padding: 6px 10px;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
 }
 
 /* Each top-level screen is a <section> inside <main>. It scrolls on its
@@ -213,6 +217,11 @@ button {
   color: var(--text-h);
   border-radius: 8px;
   padding: 8px 14px;
+  white-space: nowrap;
+}
+
+.btn-block {
+  width: 100%;
 }
 
 button[type='submit'],

@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { API_URL } from "../api";
+import { apiFetch } from "../api";
 import { describeFetchError } from "../errorMessages";
 import MetricsCard from "../components/MetricsCard.jsx";
 import MeasurementList from "../components/MeasurementList.jsx";
@@ -18,7 +18,7 @@ export default function BodyScreen() {
     const [isAddOpen, setIsAddOpen] = useState(false);
 
     function fetchMeasurements() {
-        return fetch(`${API_URL}/api/measurements`)
+        return apiFetch(`/api/measurements`)
             .then((res) => {
                 if (!res.ok) throw new Error(`Server error: ${res.status}`);
                 return res.json();
@@ -39,7 +39,7 @@ export default function BodyScreen() {
     }
 
     function fetchMetrics() {
-        return fetch(`${API_URL}/api/metrics`)
+        return apiFetch(`/api/metrics`)
             .then((res) => {
                 if (res.status === 404) return null;
                 if (!res.ok) throw new Error(`Server error: ${res.status}`);
