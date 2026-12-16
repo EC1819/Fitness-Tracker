@@ -306,9 +306,12 @@ SELECT pd.name,
 FROM program_days pd
          JOIN planned_exercises pe
               ON pe.program_day_id = pd.id
-WHERE pd.day_of_week = EXTRACT(ISODOW FROM CURRENT_DATE)
+WHERE pd.day_of_week = EXTRACT(ISODOW FROM CAST(:date AS DATE))
 ORDER BY pe.position;
 ```
+
+`:date` is a parameter that the app fills in from `GET /api/program/today?date=...`. The app sends the date so that
+"today" means my local date, not the date in the database session's time zone.
 
 ### Query 2: This Week's Planned vs. Completed Workouts
 
