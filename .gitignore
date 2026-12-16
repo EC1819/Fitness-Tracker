@@ -2,3 +2,6 @@
 .idea/
 *.iml
 out/
+
+# IntelliJ HTTP Client private environment (real credentials, never commit)
+http-client.private.env.json

@@ -1,0 +1,49 @@
+### 1. Login with correct credentials
+POST http://localhost:8080/api/auth/login
+Content-Type: application/json
+
+{
+  "username": "{{username}}",
+  "password": "{{password}}"
+}
+
+> {%
+    client.test("login succeeds", function () {
+        client.assert(response.status === 200, "expected 200");
+    });
+    client.global.set("token", response.body.token);
+%}
+
+### 2. Login with incorrect password
+POST http://localhost:8080/api/auth/login
+Content-Type: application/json
+
+{
+  "username": "{{username}}",
+  "password": "wrong-password"
+}
+
+> {%
+    client.test("wrong password is rejected", function () {
+        client.assert(response.status === 401, "expected 401");
+    });
+%}
+
+### 3. Access profile without a token
+GET http://localhost:8080/api/profile
+
+> {%
+    client.test("no token is rejected", function () {
+        client.assert(response.status === 401, "expected 401");
+    });
+%}
+
+### 4. Access profile with a valid token
+GET http://localhost:8080/api/profile
+Authorization: Bearer {{token}}
+
+> {%
+    client.test("valid token is accepted", function () {
+        client.assert(response.status === 200, "expected 200");
+    });
+%}

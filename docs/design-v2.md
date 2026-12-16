@@ -299,7 +299,7 @@ Method + URL for each feature; which tools Claude gets.
 | `GET`          | `/api/weeks/{weekStart}`         | Retrieve planned vs. completed data (Query 2), plus that week's check-in |
 | `PUT`          | `/api/weeks/{weekStart}/checkin` | Save average weight, waist, and notes                                    |
 
-## 7. Open questions
+# 7. Open questions
 
 Claude will have access to specific tools that allow it to interact with my fitness tracker.
 

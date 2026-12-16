@@ -1,8 +1,10 @@
 ### Get the measurements before one exists
 GET http://localhost:8080/api/measurements
+Authorization: Bearer {{token}}
 
 ### Save measurements
 POST http://localhost:8080/api/measurements
+Authorization: Bearer {{token}}
 Content-Type: application/json
 
 {
@@ -14,6 +16,7 @@ Content-Type: application/json
 
 ### Adding in new measurements
 POST http://localhost:8080/api/measurements
+Authorization: Bearer {{token}}
 Content-Type: application/json
 
 {
@@ -25,9 +28,11 @@ Content-Type: application/json
 
 ### Listing all measurements
 GET http://localhost:8080/api/measurements
+Authorization: Bearer {{token}}
 
 ### 5. Invalid values
 POST http://localhost:8080/api/measurements
+Authorization: Bearer {{token}}
 Content-Type: application/json
 
 {
