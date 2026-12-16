@@ -69,97 +69,125 @@ a logged workout can point to the planned session it came from.
 Stores the planned workout or climbing session for each day of the week. One row represents one day in the weekly
 program.
 
-| Column         | Data Type | Description                              |
-|----------------|-----------|------------------------------------------|
-| `id`           | BIGINT    | Primary key                              |
-| `day_of_week`  | INTEGER   | Day of the week (1 = Monday, 7 = Sunday) |
-| `session_type` | VARCHAR   | Type of session (LIFT, CLIMB, REST)      |
-| `name`         | VARCHAR   | Name of the planned session              |
-| `location`     | VARCHAR   | Gym or climbing location                 |
-| `start_time`   | TIME      | Planned start time                       |
+| Column         | Data Type    | Nullable | Description                              |
+|----------------|--------------|----------|------------------------------------------|
+| `id`           | BIGINT       | No       | Primary key (generated identity)         |
+| `day_of_week`  | INT          | No       | Day of the week (1 = Monday, 7 = Sunday) |
+| `session_type` | VARCHAR(10)  | No       | Type of session (LIFT, CLIMB, REST)      |
+| `name`         | VARCHAR(100) | No       | Name of the planned session              |
+| `location`     | VARCHAR(100) | Yes      | Gym or climbing location                 |
+| `start_time`   | TIME         | Yes      | Planned start time                       |
+
+`location` and `start_time` are nullable because not every day has them (a rest day has no place or start time).
 
 **Keys and constraints:**
 
 - `id` is the primary key.
-- `day_of_week` identifies the day of the week.
-- Only one planned session is stored per day in the initial design.
+- `day_of_week` must be between 1 and 7 (`CHECK`).
+- `day_of_week` is `UNIQUE`, so only one planned session is stored per day in the initial design.
+- `session_type` must be `LIFT`, `CLIMB`, or `REST` (`CHECK`).
 
 ### 4.2 `planned_exercises`
 
 Stores the exercises associated with a planned lifting session. Each row represents one exercise within a particular
 workout.
 
-| Column             | Data Type | Description                                     |
-|--------------------|-----------|-------------------------------------------------|
-| `id`               | BIGINT    | Primary key                                     |
-| `program_day_id`   | BIGINT    | Foreign key referencing `program_days.id`       |
-| `position`         | INTEGER   | Order in which the exercise should be performed |
-| `exercise_name`    | VARCHAR   | Name of the exercise                            |
-| `sets`             | INTEGER   | Number of planned sets                          |
-| `rep_min`          | INTEGER   | Minimum number of repetitions per set           |
-| `rep_max`          | INTEGER   | Maximum number of repetitions per set           |
-| `rir_min`          | INTEGER   | Minimum repetitions in reserve                  |
-| `rir_max`          | INTEGER   | Maximum repetitions in reserve                  |
-| `start_weight_lbs` | DECIMAL   | Recommended starting weight in pounds (lbs)     |
+| Column             | Data Type    | Nullable | Description                                     |
+|--------------------|--------------|----------|-------------------------------------------------|
+| `id`               | BIGINT       | No       | Primary key (generated identity)                |
+| `program_day_id`   | BIGINT       | No       | Foreign key referencing `program_days.id`       |
+| `position`         | INT          | No       | Order in which the exercise should be performed |
+| `exercise_name`    | VARCHAR(100) | No       | Name of the exercise                            |
+| `sets`             | INT          | No       | Number of planned sets                          |
+| `rep_min`          | INT          | No       | Minimum number of repetitions per set           |
+| `rep_max`          | INT          | No       | Maximum number of repetitions per set           |
+| `rir_min`          | INT          | No       | Minimum repetitions in reserve                  |
+| `rir_max`          | INT          | No       | Maximum repetitions in reserve                  |
+| `start_weight_lbs` | NUMERIC(6,2) | Yes      | Recommended starting weight in pounds (lbs)     |
+
+`start_weight_lbs` is nullable because some exercises have no starting weight (bodyweight exercises, or a new exercise
+I have not tested yet).
 
 **Keys and constraints:**
 
 - `id` is the primary key.
-- `program_day_id` is a foreign key referencing `program_days.id`.
-- `position` determines the order of exercises.
+- `program_day_id` is a foreign key referencing `program_days.id` with `ON DELETE CASCADE`: deleting a planned day
+  also deletes its planned exercises.
+- `position` determines the order of exercises and must be greater than 0.
+- `(program_day_id, position)` is `UNIQUE`, so two exercises on the same day cannot share a position. The index behind
+  this constraint also covers lookups by `program_day_id`.
+- `sets` and `rep_min` must be greater than 0, and `rir_min` must be 0 or more.
+- `rep_max >= rep_min` and `rir_max >= rir_min`.
+- `start_weight_lbs` cannot be negative.
 
 ### 4.3 `climb_sessions`
 
 Stores individual climbing sessions. Each row represents one visit to a climbing gym.
 
-| Column             | Data Type | Description                        |
-|--------------------|-----------|------------------------------------|
-| `id`               | BIGINT    | Primary key                        |
-| `session_date`     | DATE      | Date of the climbing session       |
-| `duration_minutes` | INTEGER   | Total session duration in minutes  |
-| `notes`            | TEXT      | Additional notes about the session |
+| Column             | Data Type   | Nullable | Description                                   |
+|--------------------|-------------|----------|-----------------------------------------------|
+| `id`               | BIGINT      | No       | Primary key (generated identity)              |
+| `session_date`     | DATE        | No       | Date of the climbing session                  |
+| `gym`              | VARCHAR(20) | No       | Climbing gym (`BROOKLINE` or `SOUTH_BOSTON`)  |
+| `duration_minutes` | INT         | Yes      | Total session duration in minutes             |
+| `notes`            | TEXT        | Yes      | Additional notes about the session            |
+
+`duration_minutes` and `notes` are nullable because I may not time a session or have anything to write about it.
 
 **Keys and constraints:**
 
 - `id` is the primary key.
+- `gym` must be `BROOKLINE` or `SOUTH_BOSTON` (`CHECK`). Adding another gym needs a new migration.
+- `duration_minutes`, when provided, must be greater than 0.
 - One climbing session can contain multiple climbs.
 
 ### 4.4 `climbs`
 
 Stores individual climbs completed or attempted during a climbing session.
 
-| Column             | Data Type | Description                                  |
-|--------------------|-----------|----------------------------------------------|
-| `id`               | BIGINT    | Primary key                                  |
-| `climb_session_id` | BIGINT    | Foreign key referencing `climb_sessions.id`  |
-| `grade`            | INTEGER   | Climbing grade (V0 = 0, V1 = 1, etc.)        |
-| `attempts`         | INTEGER   | Number of attempts made                      |
-| `sent`             | BOOLEAN   | Whether the climb was successfully completed |
+| Column             | Data Type | Nullable | Description                                                  |
+|--------------------|-----------|----------|--------------------------------------------------------------|
+| `id`               | BIGINT    | No       | Primary key (generated identity)                             |
+| `climb_session_id` | BIGINT    | No       | Foreign key referencing `climb_sessions.id`                  |
+| `grade`            | INT       | No       | Climbing grade (VB = -1, V0 = 0, V1 = 1, etc.)               |
+| `attempts`         | INT       | No       | Number of attempts made                                      |
+| `sent`             | BOOLEAN   | No       | Whether the climb was successfully completed (default FALSE) |
 
 **Keys and constraints:**
 
 - `id` is the primary key.
-- `climb_session_id` is a foreign key referencing `climb_sessions.id`.
+- `climb_session_id` is a foreign key referencing `climb_sessions.id` with `ON DELETE CASCADE`: deleting a session
+  also deletes its climbs.
+- `grade` must be between -1 and 17 (`CHECK`).
+- `attempts` must be at least 1.
+- `climb_session_id` has its own index (`idx_climbs_climb_session_id`).
 - One climbing session can have many climbs.
 
 ### 4.5 `weekly_checkins`
 
 Stores weekly progress information, including body measurements and notes.
 
-| Column               | Data Type | Description                                 |
-|----------------------|-----------|---------------------------------------------|
-| `id`                 | BIGINT    | Primary key                                 |
-| `week_start`         | DATE      | Monday of the check-in week                 |
-| `average_weight_lbs` | DECIMAL   | Average body weight for the week (lbs)      |
-| `waist_inches`       | DECIMAL   | Waist measurement (inches)                  |
-| `notes`              | TEXT      | Additional weekly progress notes            |
-| `created_at`         | TIMESTAMP | Date and time the check-in was created      |
-| `updated_at`         | TIMESTAMP | Date and time the check-in was last updated |
+| Column               | Data Type    | Nullable | Description                                 |
+|----------------------|--------------|----------|---------------------------------------------|
+| `id`                 | BIGINT       | No       | Primary key (generated identity)            |
+| `week_start`         | DATE         | No       | Monday of the check-in week                 |
+| `average_weight_lbs` | NUMERIC(5,2) | Yes      | Average body weight for the week (lbs)      |
+| `waist_inches`       | NUMERIC(5,2) | Yes      | Waist measurement (inches)                  |
+| `notes`              | TEXT         | Yes      | Additional weekly progress notes            |
+| `created_at`         | TIMESTAMPTZ  | No       | Date and time the check-in was created      |
+| `updated_at`         | TIMESTAMPTZ  | No       | Date and time the check-in was last updated |
+
+The weight, waist, and notes columns are nullable so I can save a check-in even if I skipped one of the measurements.
+
+`created_at` and `updated_at` both default to `now()` when a row is inserted. The database does **not** change
+`updated_at` on later edits (there is no trigger), so the backend has to set it.
 
 **Keys and constraints:**
 
 - `id` is the primary key.
 - `week_start` must be unique.
+- `week_start` must be a Monday (`CHECK (EXTRACT(ISODOW FROM week_start) = 1)`).
+- `average_weight_lbs` and `waist_inches`, when provided, must be greater than 0.
 
 **Why is `week_start` unique?**
 
@@ -168,21 +196,34 @@ week. If I need to make changes, I can update the existing record instead of cre
 
 ### 4.6 `plan_changes`
 
-Stores a history of modifications made to the workout program.
+Stores proposed changes to the workout program, including changes proposed by Claude, and whether each one was
+approved or rejected.
 
-| Column           | Data Type | Description                               |
-|------------------|-----------|-------------------------------------------|
-| `id`             | BIGINT    | Primary key                               |
-| `program_day_id` | BIGINT    | Foreign key referencing `program_days.id` |
-| `previous_plan`  | JSONB     | Previous version of the workout plan      |
-| `new_plan`       | JSONB     | Updated version of the workout plan       |
-| `change_reason`  | TEXT      | Explanation for why the plan was changed  |
-| `changed_at`     | TIMESTAMP | Date and time of the change               |
+| Column           | Data Type   | Nullable | Description                                               |
+|------------------|-------------|----------|-----------------------------------------------------------|
+| `id`             | BIGINT      | No       | Primary key (generated identity)                          |
+| `program_day_id` | BIGINT      | Yes      | Foreign key referencing `program_days.id`                 |
+| `status`         | VARCHAR(10) | No       | `PROPOSED` (default), `APPROVED`, or `REJECTED`           |
+| `proposed_by`    | VARCHAR(10) | No       | `ME` or `CLAUDE`                                          |
+| `previous_plan`  | JSONB       | Yes      | Previous version of the workout plan                      |
+| `new_plan`       | JSONB       | No       | Proposed version of the workout plan                      |
+| `change_reason`  | TEXT        | Yes      | Explanation for why the plan should change                |
+| `created_at`     | TIMESTAMPTZ | No       | Date and time the change was proposed (default `now()`)   |
+| `decided_at`     | TIMESTAMPTZ | Yes      | Date and time the change was approved or rejected         |
+
+**Why these columns are nullable:**
+
+- `program_day_id`: the history must survive when a program day is deleted, so the link is cleared instead of the row
+  being removed.
+- `previous_plan`: a newly created program day has no previous plan.
+- `change_reason`: a reason is optional.
+- `decided_at`: stays `NULL` while the change is still waiting for a decision.
 
 **Keys and constraints:**
 
 - `id` is the primary key.
-- `program_day_id` is a foreign key referencing `program_days.id`.
+- `program_day_id` is a foreign key referencing `program_days.id` with `ON DELETE SET NULL`.
+- `status` and `proposed_by` are limited to the values above (`CHECK`).
 - `previous_plan` and `new_plan` store snapshots of the exercises and their associated settings.
 
 This table allows me to see how my workout program changes over time. It also allows me to understand why Claude
@@ -194,11 +235,46 @@ recommended certain adjustments.
 
 Add the following column:
 
-| Column           | Data Type         | Description                               |
-|------------------|-------------------|-------------------------------------------|
-| `program_day_id` | BIGINT (NULLABLE) | Foreign key referencing `program_days.id` |
+| Column           | Data Type | Nullable | Description                               |
+|------------------|-----------|----------|-------------------------------------------|
+| `program_day_id` | BIGINT    | Yes      | Foreign key referencing `program_days.id` |
 
 This column connects a completed workout to the planned workout it came from.
+
+It is nullable because workouts logged before V2 have no planned day, and a workout does not have to follow the plan.
+It uses `ON DELETE SET NULL`: deleting a planned day never deletes logged workouts, it only clears the link. It has its
+own index (`idx_workouts_program_day_id`).
+
+**`exercise_sets`**
+
+Add the following column:
+
+| Column      | Data Type | Nullable | Description                                         |
+|-------------|-----------|----------|-----------------------------------------------------|
+| `reps_left` | INT       | Yes      | Reps in reserve (RIR): how many more I could've done |
+
+It is nullable because sets logged before V2 have no RIR value. When provided, it must be 0 or more (`CHECK`).
+
+### 4.8 Relationships and Deletion Behavior
+
+| Child column                       | References          | When the parent is deleted       |
+|------------------------------------|---------------------|----------------------------------|
+| `planned_exercises.program_day_id` | `program_days.id`   | Planned exercises are deleted    |
+| `workouts.program_day_id`          | `program_days.id`   | Workout is kept, link set to NULL |
+| `plan_changes.program_day_id`      | `program_days.id`   | History is kept, link set to NULL |
+| `climbs.climb_session_id`          | `climb_sessions.id` | Climbs are deleted               |
+| `exercise_sets.workout_id` (V1)    | `workouts.id`       | Sets are deleted                 |
+
+`weekly_checkins` has no foreign keys.
+
+### 4.9 Planned Exercises vs. Logged Exercise Sets
+
+- `planned_exercises` is the **plan**: one row per exercise on a planned day, with a target number of sets, a rep range,
+  and an RIR range.
+- `exercise_sets` is the **log**: one row per set I actually performed, with the reps, weight, and reps left.
+
+There is no foreign key between the two. A logged workout points to its planned day through `workouts.program_day_id`,
+and individual sets are compared to planned exercises by `exercise_name`. This means the names have to match exactly.
 
 ## 5. Queries the app needs
 
@@ -254,11 +330,17 @@ SELECT pd.day_of_week,
 FROM program_days pd
          LEFT JOIN workouts w
                    ON w.program_day_id = pd.id
-                       AND w.workout_date BETWEEN DATE '2026-12-14'
-                          AND DATE '2026-12-20'
+                       AND w.workout_date BETWEEN date_trunc('week', CURRENT_DATE)::date
+                          AND date_trunc('week', CURRENT_DATE)::date + 6
 WHERE pd.session_type = 'LIFT'
 ORDER BY pd.day_of_week;
 ```
+
+`date_trunc('week', CURRENT_DATE)` gives the Monday of the current week, so the range is always Monday through Sunday.
+A day later in the week that has not happened yet also shows as `missed`.
+
+**Note on `CURRENT_DATE`:** it is the date in the database session's time zone. The endpoints that accept a date
+(`?date=...`, `{weekStart}`) should pass that value into the query in place of `CURRENT_DATE`.
 
 ### Query 3: Climbing Pyramid (Sends Per Grade)
 
@@ -299,7 +381,7 @@ Method + URL for each feature; which tools Claude gets.
 | `GET`          | `/api/weeks/{weekStart}`         | Retrieve planned vs. completed data (Query 2), plus that week's check-in |
 | `PUT`          | `/api/weeks/{weekStart}/checkin` | Save average weight, waist, and notes                                    |
 
-# 7. Open questions
+### Claude Connector Tools
 
 Claude will have access to specific tools that allow it to interact with my fitness tracker.
 
@@ -344,8 +426,20 @@ No. Claude will recommend changes, but I will have to approve them before they b
 This is important because AI-generated recommendations might not always be appropriate. I want to review the changes and
 understand why Claude is recommending them before they affect my training.
 
-Every approved change will also be recorded in the `plan_changes` table so I can review previous versions of my workout
-plan.
+Every proposal is recorded in the `plan_changes` table, whether I approve it or not, so I can review previous versions
+of my workout plan and what was suggested.
+
+**Approval workflow:**
+
+1. Claude submits a change. A `plan_changes` row is saved with `status = 'PROPOSED'`, `proposed_by = 'CLAUDE'`, the
+   old and new snapshots, and the reason. The active program is not changed.
+2. If I approve it, the backend updates `program_days` / `planned_exercises` from `new_plan`, sets
+   `status = 'APPROVED'`, and fills in `decided_at`. These should happen in one transaction.
+3. If I reject it, the backend sets `status = 'REJECTED'` and fills in `decided_at`. The program stays as it was.
+
+The database only limits `status` to those three values and defaults it to `PROPOSED`. It does not enforce the steps
+above (for example, it does not require `decided_at` to be filled in), so the backend has to. The endpoints for
+approving and rejecting a proposal still need to be designed.
 
 ### 3. How Will Easing-In Weeks Be Handled?
 
