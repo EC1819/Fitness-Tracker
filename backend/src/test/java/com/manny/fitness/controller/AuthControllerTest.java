@@ -1,6 +1,6 @@
 package com.manny.fitness.controller;
 
-import com.manny.fitness.config.JwtProperties;
+import com.manny.fitness.config.AuthProperties;
 import com.manny.fitness.dto.LoginRequest;
 import com.manny.fitness.dto.LoginResponse;
 import com.manny.fitness.service.TokenService;
@@ -16,8 +16,8 @@ class AuthControllerTest {
 
     private final PasswordEncoder passwordEncoder = mock(PasswordEncoder.class);
     private final TokenService tokenService = mock(TokenService.class);
-    private final JwtProperties jwtProperties = new JwtProperties("manny", "hashed-password", "secret", 7);
-    private final AuthController controller = new AuthController(passwordEncoder, tokenService, jwtProperties);
+    private final AuthProperties authProperties = new AuthProperties("manny", "hashed-password", "secret", 7);
+    private final AuthController controller = new AuthController(passwordEncoder, tokenService, authProperties);
 
     @Test
     void loginReturnsTokenWhenUsernameAndPasswordAreCorrect() {

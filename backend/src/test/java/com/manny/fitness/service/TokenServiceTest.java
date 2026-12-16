@@ -1,6 +1,6 @@
 package com.manny.fitness.service;
 
-import com.manny.fitness.config.JwtProperties;
+import com.manny.fitness.config.AuthProperties;
 import org.junit.jupiter.api.Test;
 import org.springframework.security.oauth2.jose.jws.MacAlgorithm;
 import org.springframework.security.oauth2.jwt.Jwt;
@@ -20,7 +20,7 @@ class TokenServiceTest {
 
     @Test
     void generatedTokenHasUsernameAsSubjectAndIsValidForTheMatchingDecoder() {
-        TokenService tokenService = new TokenService(new JwtProperties("manny", "unused-hash", SECRET, 7));
+        TokenService tokenService = new TokenService(new AuthProperties("manny", "unused-hash", SECRET, 7));
 
         String token = tokenService.generateToken("manny");
         Jwt decoded = decoderFor(SECRET).decode(token);
@@ -30,7 +30,7 @@ class TokenServiceTest {
 
     @Test
     void expiredTokenIsRejectedByTheDecoder() {
-        TokenService tokenService = new TokenService(new JwtProperties("manny", "unused-hash", SECRET, -1));
+        TokenService tokenService = new TokenService(new AuthProperties("manny", "unused-hash", SECRET, -1));
         JwtDecoder decoder = decoderFor(SECRET);
 
         String token = tokenService.generateToken("manny");
@@ -40,7 +40,7 @@ class TokenServiceTest {
 
     @Test
     void tokenSignedWithADifferentSecretIsRejected() {
-        TokenService tokenService = new TokenService(new JwtProperties("manny", "unused-hash", SECRET, 7));
+        TokenService tokenService = new TokenService(new AuthProperties("manny", "unused-hash", SECRET, 7));
         String otherSecret = Base64.getEncoder().encodeToString("a-different-32-byte-secret-value".getBytes());
         JwtDecoder decoder = decoderFor(otherSecret);
 

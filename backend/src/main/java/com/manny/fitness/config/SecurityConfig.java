@@ -22,10 +22,10 @@ import java.util.Base64;
 @Configuration
 public class SecurityConfig {
 
-    private final JwtProperties jwtProperties;
+    private final AuthProperties authProperties;
 
-    public SecurityConfig(JwtProperties jwtProperties) {
-        this.jwtProperties = jwtProperties;
+    public SecurityConfig(AuthProperties authProperties) {
+        this.authProperties = authProperties;
     }
 
     @Bean
@@ -46,7 +46,7 @@ public class SecurityConfig {
 
     @Bean
     public JwtDecoder jwtDecoder() {
-        byte[] keyBytes = Base64.getDecoder().decode(jwtProperties.jwtSecret());
+        byte[] keyBytes = Base64.getDecoder().decode(authProperties.jwtSecret());
         SecretKeySpec key = new SecretKeySpec(keyBytes, "HmacSHA256");
         return NimbusJwtDecoder.withSecretKey(key)
                 .macAlgorithm(MacAlgorithm.HS256)

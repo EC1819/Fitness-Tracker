@@ -1,6 +1,6 @@
 package com.manny.fitness.controller;
 
-import com.manny.fitness.config.JwtProperties;
+import com.manny.fitness.config.AuthProperties;
 import com.manny.fitness.dto.LoginRequest;
 import com.manny.fitness.dto.LoginResponse;
 import com.manny.fitness.service.TokenService;
@@ -19,23 +19,23 @@ public class AuthController {
 
     private final PasswordEncoder passwordEncoder;
     private final TokenService tokenService;
-    private final JwtProperties jwtProperties;
+    private final AuthProperties authProperties;
 
-    public AuthController(PasswordEncoder passwordEncoder, TokenService tokenService, JwtProperties jwtProperties) {
+    public AuthController(PasswordEncoder passwordEncoder, TokenService tokenService, AuthProperties authProperties) {
         this.passwordEncoder = passwordEncoder;
         this.tokenService = tokenService;
-        this.jwtProperties = jwtProperties;
+        this.authProperties = authProperties;
     }
 
     @PostMapping("/login")
     public ResponseEntity<LoginResponse> login(@Valid @RequestBody LoginRequest request) {
-        boolean ok = request.username().equals(jwtProperties.username())
-                && passwordEncoder.matches(request.password(), jwtProperties.passwordHash());
+        boolean ok = request.username().equals(authProperties.username())
+                && passwordEncoder.matches(request.password(), authProperties.passwordHash());
 
         if (!ok) {
             return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
         }
 
-        return ResponseEntity.ok(new LoginResponse(tokenService.generateToken(jwtProperties.username())));
+        return ResponseEntity.ok(new LoginResponse(tokenService.generateToken(authProperties.username())));
     }
 }

@@ -1,6 +1,6 @@
 package com.manny.fitness.service;
 
-import com.manny.fitness.config.JwtProperties;
+import com.manny.fitness.config.AuthProperties;
 import com.nimbusds.jose.JOSEException;
 import com.nimbusds.jose.JWSAlgorithm;
 import com.nimbusds.jose.JWSHeader;
@@ -17,16 +17,16 @@ import java.util.Date;
 @Service
 public class TokenService {
 
-    private final JwtProperties jwtProperties;
+    private final AuthProperties authProperties;
 
-    public TokenService(JwtProperties jwtProperties) {
-        this.jwtProperties = jwtProperties;
+    public TokenService(AuthProperties authProperties) {
+        this.authProperties = authProperties;
     }
 
     public String generateToken(String username) {
-        byte[] keyBytes = Base64.getDecoder().decode(jwtProperties.jwtSecret());
+        byte[] keyBytes = Base64.getDecoder().decode(authProperties.jwtSecret());
         Instant now = Instant.now();
-        Instant expiry = now.plus(jwtProperties.tokenDays(), ChronoUnit.DAYS);
+        Instant expiry = now.plus(authProperties.tokenDays(), ChronoUnit.DAYS);
 
         JWTClaimsSet claims = new JWTClaimsSet.Builder()
                 .subject(username)
