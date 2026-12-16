@@ -11,5 +11,12 @@ spring:
     show-sql: true
     open-in-view: false
 
+app:
+  auth:
+    username: ${APP_USERNAME}
+    password-hash: ${APP_PASSWORD_HASH}
+    jwt-secret: ${JWT_SECRET}
+    token-days: 7
+
 server:
   port: ${PORT:8080}
