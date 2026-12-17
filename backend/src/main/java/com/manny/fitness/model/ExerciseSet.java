@@ -28,6 +28,10 @@ public class ExerciseSet {
     @Column(name = "weight_lbs", nullable = false)
     private BigDecimal weightLbs;
 
+    // Reps in reserve. Null for sets logged before V2.
+    @Column(name = "reps_left")
+    private Integer repsLeft;
+
     protected ExerciseSet() {
     }
 
@@ -64,5 +68,13 @@ public class ExerciseSet {
 
     public BigDecimal getWeightLbs() {
         return weightLbs;
+    }
+
+    public Integer getRepsLeft() {
+        return repsLeft;
+    }
+
+    public void setRepsLeft(Integer repsLeft) {
+        this.repsLeft = repsLeft;
     }
 }

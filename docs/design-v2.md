@@ -1,5 +1,7 @@
 # Fitness Tracker v2 – Design Doc
 
+**Build status:** the V2 tables and the program endpoints (§6.1) exist. Anything marked *not built yet* is design only.
+
 ## 1. Goal
 
 What problem does v2 solve for me, in 2–3 sentences?
@@ -224,7 +226,11 @@ approved or rejected.
 - `id` is the primary key.
 - `program_day_id` is a foreign key referencing `program_days.id` with `ON DELETE SET NULL`.
 - `status` and `proposed_by` are limited to the values above (`CHECK`).
-- `previous_plan` and `new_plan` store snapshots of the exercises and their associated settings.
+- `previous_plan` and `new_plan` each store a snapshot of one whole day as a JSON object, in the shape of the `PUT` body
+  (§6.1). `previous_plan` is SQL `NULL` when the day did not exist before.
+
+Today only my own edits write rows: `status = 'APPROVED'`, `proposed_by = 'ME'`, `decided_at` filled in and
+`change_reason` empty. Proposals from Claude are *not built yet*.
 
 This table allows me to see how my workout program changes over time. It also allows me to understand why Claude
 recommended certain adjustments.
@@ -254,6 +260,9 @@ Add the following column:
 | `reps_left` | INT       | Yes      | Reps in reserve (RIR): how many more I could've done |
 
 It is nullable because sets logged before V2 have no RIR value. When provided, it must be 0 or more (`CHECK`).
+
+**API note:** the backend stores `program_day_id` and `reps_left`, but the workout endpoints do not accept or return
+them yet.
 
 ### 4.8 Relationships and Deletion Behavior
 
@@ -289,31 +298,22 @@ Write the actual SQL for:
 **Purpose:** Retrieve today's planned workout along with all its exercises, sets, rep ranges, RIR targets, and
 recommended weights.
 
-This query uses an `INNER JOIN` because I only want to retrieve exercises that belong to an existing planned session.
+This query uses a `LEFT JOIN` so that a planned day with no exercises, such as a rest day, is still returned.
 
 ```sql
-SELECT pd.name,
-       pd.location,
-       pd.start_time,
-       pe.position,
-       pe.exercise_name,
-       pe.sets,
-       pe.rep_min,
-       pe.rep_max,
-       pe.rir_min,
-       pe.rir_max,
-       pe.start_weight_lbs
+SELECT pd.*, pe.*
 FROM program_days pd
-         JOIN planned_exercises pe
-              ON pe.program_day_id = pd.id
-WHERE pd.day_of_week = EXTRACT(ISODOW FROM CAST(:date AS DATE))
+         LEFT JOIN planned_exercises pe
+                   ON pe.program_day_id = pd.id
+WHERE pd.day_of_week = :dayOfWeek
 ORDER BY pe.position;
 ```
 
-`:date` is a parameter that the app fills in from `GET /api/program/today?date=...`. The app sends the date so that
-"today" means my local date, not the date in the database session's time zone.
+The backend (Hibernate, `LEFT JOIN FETCH`) generates the real SQL. `:dayOfWeek` is worked out in Java from the `date`
+parameter of `GET /api/program/today?date=...` (Monday = 1, Sunday = 7). The server's clock is never used, so "today"
+is the app's local date.
 
-### Query 2: This Week's Planned vs. Completed Workouts
+### Query 2: This Week's Planned vs. Completed Workouts (not built yet)
 
 **Purpose:** Compare the workouts that were planned against the workouts that were actually completed during the week.
 
@@ -345,7 +345,7 @@ A day later in the week that has not happened yet also shows as `missed`.
 **Note on `CURRENT_DATE`:** it is the date in the database session's time zone. The endpoints that accept a date
 (`?date=...`, `{weekStart}`) should pass that value into the query in place of `CURRENT_DATE`.
 
-### Query 3: Climbing Pyramid (Sends Per Grade)
+### Query 3: Climbing Pyramid (Sends Per Grade) (not built yet)
 
 **Purpose:** Count how many successful climbs I have completed at each climbing grade.
 
@@ -370,21 +370,100 @@ ORDER BY grade;
 
 Method + URL for each feature; which tools Claude gets.
 
-| Method         | URL                              | What it does                                                             |
-|----------------|----------------------------------|--------------------------------------------------------------------------|
-| `POST`         | `/api/auth/login`                | Log in                                                                   |
-| `POST`         | `/api/auth/logout`               | Log out                                                                  |
-| `GET`          | `/api/program`                   | Retrieve the entire week's plan                                          |
-| `GET`          | `/api/program/today?date=...`    | Retrieve today's session and exercises                                   |
-| `PUT`          | `/api/program/days/{id}`         | Replace one day's plan (records a `plan_changes` row)                    |
-| `GET`          | `/api/program/changes`           | Retrieve change history, newest first                                    |
-| `GET` / `POST` | `/api/climb-sessions`            | List sessions / log a session with its climbs                            |
-| `DELETE`       | `/api/climb-sessions/{id}`       | Delete a session                                                         |
-| `GET`          | `/api/climbs/pyramid`            | Retrieve climbs per grade (Query 3)                                      |
-| `GET`          | `/api/weeks/{weekStart}`         | Retrieve planned vs. completed data (Query 2), plus that week's check-in |
-| `PUT`          | `/api/weeks/{weekStart}/checkin` | Save average weight, waist, and notes                                    |
+| Method         | URL                              | What it does                                              | Status        |
+|----------------|----------------------------------|-----------------------------------------------------------|---------------|
+| `POST`         | `/api/auth/login`                | Log in                                                    | Built         |
+| `GET`          | `/api/program`                   | Retrieve the entire week's plan                           | Built         |
+| `GET`          | `/api/program/today?date=...`    | Retrieve that date's session and exercises                | Built         |
+| `PUT`          | `/api/program/days/{dayOfWeek}`  | Create or replace one day's plan (records a change)       | Built         |
+| `GET`          | `/api/program/changes`           | Retrieve change history, newest first                     | Built         |
+| `GET` / `POST` | `/api/climb-sessions`            | List sessions / log a session with its climbs             | Not built yet |
+| `DELETE`       | `/api/climb-sessions/{id}`       | Delete a session                                          | Not built yet |
+| `GET`          | `/api/climbs/pyramid`            | Retrieve climbs per grade (Query 3)                       | Not built yet |
+| `GET`          | `/api/weeks/{weekStart}`         | Planned vs. completed (Query 2), plus that week's check-in | Not built yet |
+| `PUT`          | `/api/weeks/{weekStart}/checkin` | Save average weight, waist, and notes                     | Not built yet |
 
-### Claude Connector Tools
+There is no logout endpoint: the frontend logs out by deleting its token.
+
+### 6.1 Program API
+
+Every program endpoint needs `Authorization: Bearer <token>`.
+
+**`PUT /api/program/days/{dayOfWeek}`** (1 = Monday, 7 = Sunday). The body is the whole day:
+
+```json
+{
+  "sessionType": "LIFT",
+  "name": "Lift 1: legs + push",
+  "location": "Marino",
+  "startTime": "17:15",
+  "exercises": [
+    {
+      "position": 1,
+      "exerciseName": "Hack squat",
+      "sets": 3,
+      "repMin": 6,
+      "repMax": 10,
+      "rirMin": 1,
+      "rirMax": 2,
+      "startWeightLbs": null
+    }
+  ]
+}
+```
+
+| Field            | Rule                                                        |
+|------------------|-------------------------------------------------------------|
+| `sessionType`    | Required: `LIFT`, `CLIMB` or `REST`                         |
+| `name`           | Required, not blank, at most 100 characters                 |
+| `location`       | Optional, at most 100 characters                            |
+| `startTime`      | Optional, `HH:mm`                                           |
+| `exercises`      | Required list, may be empty                                 |
+| `position`       | Required, above 0, different for each exercise in the day   |
+| `exerciseName`   | Required, not blank, at most 100 characters                 |
+| `sets`, `repMin` | Required, above 0                                           |
+| `repMax`         | Required, at least `repMin`                                 |
+| `rirMin`         | Required, 0 or more                                         |
+| `rirMax`         | Required, at least `rirMin`                                 |
+| `startWeightLbs` | Optional, 0 to 9999.99, at most 2 decimals                  |
+
+It returns **201** when the weekday had no plan and **200** when it replaced one. The day keeps its `id`, so workouts
+linked to it stay linked. The exercises are replaced, so they get new ids.
+
+**Day response** (returned by `PUT`, `today`, and as a list by `GET /api/program`): `id`, `dayOfWeek`, `sessionType`,
+`name`, `location`, `startTime` (`HH:mm:ss`), and `exercises` sorted by `position`. Each exercise has `id` plus the
+request's exercise fields. `GET /api/program` sorts days by `dayOfWeek` and returns `[]` when nothing is planned.
+
+**Change response** (`GET /api/program/changes`, newest first): `id`, `programDayId`, `dayOfWeek`, `status`,
+`proposedBy`, `previousPlan`, `newPlan`, `changeReason`, `createdAt`, `decidedAt`. `programDayId` and `dayOfWeek` are
+`null` if the day was later deleted. The two timestamps are UTC.
+
+**Snapshot structure:** `previousPlan` and `newPlan` have the fields of the `PUT` body above, with no ids and no
+`dayOfWeek`, and `startTime` written as `HH:mm:ss`. `JSONB` does not keep the order of keys. `newPlan` lists the
+exercises in the order they were sent.
+
+**Errors:**
+
+| Status | When                                                        | Body                                          |
+|--------|-------------------------------------------------------------|-----------------------------------------------|
+| 400    | A field breaks a rule above                                 | `{"<field>": "<message>"}`                    |
+| 400    | Bad JSON, unknown `sessionType`, missing or bad `date`      | Spring's `timestamp`, `status`, `error`, `path` |
+| 400    | `dayOfWeek` outside 1–7 with an otherwise valid body        | Empty                                         |
+| 401    | No token                                                    | `{"error": "Unauthorized"}`                   |
+| 401    | Invalid or expired token                                    | Empty, with a `WWW-Authenticate` header       |
+| 404    | `today`: nothing planned for that weekday                   | Empty                                         |
+
+Errors for rules that compare fields are named `exercises[0].repRangeValid`, `exercises[0].rirRangeValid` and
+`positionsUnique`. A rejected request changes nothing.
+
+**Transaction:** one `PUT` is one database transaction. It loads the day, takes the `previousPlan` snapshot, updates
+the day, replaces the exercises and inserts the `plan_changes` row. If any step or the commit fails, none of it is
+saved.
+
+**Known gaps:** unknown fields are ignored, so a misspelled optional field is saved as empty. A decimal in a whole-number
+field is cut off (`2.5` sets is saved as `2`), and a number for `sessionType` is read by its position (`0` is `LIFT`).
+
+### Claude Connector Tools (not built yet)
 
 Claude will have access to specific tools that allow it to interact with my fitness tracker.
 
@@ -432,7 +511,7 @@ understand why Claude is recommending them before they affect my training.
 Every proposal is recorded in the `plan_changes` table, whether I approve it or not, so I can review previous versions
 of my workout plan and what was suggested.
 
-**Approval workflow:**
+**Approval workflow** (*not built yet*):
 
 1. Claude submits a change. A `plan_changes` row is saved with `status = 'PROPOSED'`, `proposed_by = 'CLAUDE'`, the
    old and new snapshots, and the reason. The active program is not changed.

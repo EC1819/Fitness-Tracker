@@ -20,6 +20,11 @@ public class Workout {
     @Column
     private String notes;
 
+    // The planned day this workout came from. Null for unplanned workouts and ones logged before V2.
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "program_day_id")
+    private ProgramDay programDay;
+
     @OneToMany(mappedBy = "workout", cascade = CascadeType.ALL, orphanRemoval = true)
     private List<ExerciseSet> sets = new ArrayList<>();
 
@@ -50,5 +55,13 @@ public class Workout {
 
     public List<ExerciseSet> getSets() {
         return sets;
+    }
+
+    public ProgramDay getProgramDay() {
+        return programDay;
+    }
+
+    public void setProgramDay(ProgramDay programDay) {
+        this.programDay = programDay;
     }
 }

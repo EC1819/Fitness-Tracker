@@ -1,0 +1,411 @@
+### Program endpoint tests. Run auth.http first (it saves {{token}}), then run this file top to bottom.
+###
+### Use an EMPTY database. These requests expect no Monday, Tuesday or Wednesday plan and no history.
+### To make one without touching your data, run this in a database console:
+###     CREATE DATABASE fitness_test OWNER fitness_app;
+### then start the backend with DB_URL=jdbc:postgresql://localhost:5432/fitness_test
+### Running the file a second time on the same database will fail at request 1 (200 instead of 201).
+
+### 1. Create Monday with two exercises
+PUT http://localhost:8080/api/program/days/1
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "sessionType": "LIFT",
+  "name": "Lift 1: legs + push",
+  "location": "Marino",
+  "startTime": "17:15",
+  "exercises": [
+    {"position": 1, "exerciseName": "Hack squat", "sets": 3, "repMin": 6, "repMax": 10, "rirMin": 1, "rirMax": 2, "startWeightLbs": null},
+    {"position": 2, "exerciseName": "Incline press", "sets": 3, "repMin": 8, "repMax": 12, "rirMin": 1, "rirMax": 2, "startWeightLbs": 70}
+  ]
+}
+
+> {%
+    client.test("status is 201", function () {
+        client.assert(response.status === 201, "got " + response.status);
+    });
+    client.test("Monday has both exercises in position order", function () {
+        client.assert(response.body.dayOfWeek === 1, "not Monday");
+        client.assert(response.body.exercises.map(e => e.position + " " + e.exerciseName).join(", ") === "1 Hack squat, 2 Incline press", "wrong exercises");
+    });
+%}
+
+### 2. Get the entire program
+GET http://localhost:8080/api/program
+Authorization: Bearer {{token}}
+
+> {%
+    client.test("status is 200", function () {
+        client.assert(response.status === 200, "got " + response.status);
+    });
+    client.test("Monday has exactly two exercises, ordered by position", function () {
+        const monday = response.body.find(d => d.dayOfWeek === 1);
+        client.assert(monday !== undefined, "Monday is missing");
+        client.assert(monday.exercises.map(e => e.position + " " + e.exerciseName).join(", ") === "1 Hack squat, 2 Incline press", "wrong exercises");
+    });
+%}
+
+### 3. Get Monday by date (2026-12-14 is a Monday)
+GET http://localhost:8080/api/program/today?date=2026-12-14
+Authorization: Bearer {{token}}
+
+> {%
+    client.test("status is 200", function () {
+        client.assert(response.status === 200, "got " + response.status);
+    });
+    client.test("Monday's session with both exercises", function () {
+        client.assert(response.body.dayOfWeek === 1, "not Monday");
+        client.assert(response.body.exercises.map(e => e.position + " " + e.exerciseName).join(", ") === "1 Hack squat, 2 Incline press", "wrong exercises");
+        client.assert(response.body.exercises[0].startWeightLbs === null, "Hack squat weight should be null");
+        client.assert(response.body.exercises[1].startWeightLbs === 70, "Incline press weight should be 70");
+    });
+%}
+
+### 4. Wednesday has no plan (2026-12-16 is a Wednesday)
+GET http://localhost:8080/api/program/today?date=2026-12-16
+Authorization: Bearer {{token}}
+
+> {%
+    client.test("status is 404", function () {
+        client.assert(response.status === 404, "got " + response.status);
+    });
+%}
+
+### 5. Replace Monday with three exercises
+PUT http://localhost:8080/api/program/days/1
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "sessionType": "LIFT",
+  "name": "Lift 1: legs + push",
+  "location": "Marino",
+  "startTime": "17:15",
+  "exercises": [
+    {"position": 1, "exerciseName": "Hack squat", "sets": 3, "repMin": 6, "repMax": 10, "rirMin": 1, "rirMax": 2, "startWeightLbs": null},
+    {"position": 2, "exerciseName": "Incline press", "sets": 3, "repMin": 8, "repMax": 12, "rirMin": 1, "rirMax": 2, "startWeightLbs": 70},
+    {"position": 3, "exerciseName": "Seated leg curl", "sets": 3, "repMin": 10, "repMax": 15, "rirMin": 0, "rirMax": 1, "startWeightLbs": 100}
+  ]
+}
+
+> {%
+    client.test("status is 200", function () {
+        client.assert(response.status === 200, "got " + response.status);
+    });
+    client.test("Monday now has exactly three exercises", function () {
+        client.assert(response.body.exercises.map(e => e.position + " " + e.exerciseName).join(", ") === "1 Hack squat, 2 Incline press, 3 Seated leg curl", "wrong exercises");
+    });
+%}
+
+### 6. History, newest first
+GET http://localhost:8080/api/program/changes
+Authorization: Bearer {{token}}
+
+> {%
+    client.test("status is 200", function () {
+        client.assert(response.status === 200, "got " + response.status);
+    });
+    client.test("exactly two records (needs an empty database)", function () {
+        client.assert(response.body.length === 2, "found " + response.body.length + "");
+    });
+    client.test("newest record is the replacement, two exercises to three", function () {
+        const newest = response.body[0];
+        client.assert(newest.status === "APPROVED" && newest.proposedBy === "ME", "wrong status or author");
+        client.assert(newest.decidedAt !== null, "decidedAt is empty");
+        client.assert(newest.previousPlan.exercises.length === 2, "previous plan should have 2");
+        client.assert(newest.newPlan.exercises.length === 3, "new plan should have 3");
+    });
+    client.test("older record is the creation", function () {
+        const older = response.body[1];
+        client.assert(older.status === "APPROVED" && older.proposedBy === "ME", "wrong status or author");
+        client.assert(older.decidedAt !== null, "decidedAt is empty");
+        client.assert(older.previousPlan === null, "previous plan should be null");
+        client.assert(older.newPlan.name === "Lift 1: legs + push" && older.newPlan.exercises.length === 2, "wrong new plan");
+    });
+    client.test("newest first", function () {
+        client.assert(response.body[0].id > response.body[1].id, "wrong order");
+    });
+    client.log("Records from requests 5 and 1: ids " + response.body[0].id + " and " + response.body[1].id);
+    client.global.set("historyCount", String(response.body.length));
+    client.global.set("newestChangeId", String(response.body[0].id));
+%}
+
+### 7. Invalid edit of Monday: repMax below repMin
+PUT http://localhost:8080/api/program/days/1
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "sessionType": "LIFT",
+  "name": "Broken",
+  "location": "Marino",
+  "startTime": "17:15",
+  "exercises": [
+    {"position": 1, "exerciseName": "Hack squat", "sets": 3, "repMin": 10, "repMax": 6, "rirMin": 1, "rirMax": 2, "startWeightLbs": null}
+  ]
+}
+
+> {%
+    client.test("status is 400", function () {
+        client.assert(response.status === 400, "got " + response.status);
+    });
+    client.test("the error names the rep range", function () {
+        client.assert(response.body["exercises[0].repRangeValid"] !== undefined, "no rep range error");
+    });
+%}
+
+### 8. History after the failed edit
+GET http://localhost:8080/api/program/changes
+Authorization: Bearer {{token}}
+
+> {%
+    client.test("status is 200", function () {
+        client.assert(response.status === 200, "got " + response.status);
+    });
+    client.test("no history record was added", function () {
+        client.assert(String(response.body.length) === client.global.get("historyCount"), "record count changed");
+        client.assert(String(response.body[0].id) === client.global.get("newestChangeId"), "newest record changed");
+    });
+%}
+
+### 9. Monday after the failed edit
+GET http://localhost:8080/api/program/today?date=2026-12-14
+Authorization: Bearer {{token}}
+
+> {%
+    client.test("status is 200", function () {
+        client.assert(response.status === 200, "got " + response.status);
+    });
+    client.test("Monday is unchanged", function () {
+        const monday = response.body;
+        client.assert(monday.name === "Lift 1: legs + push", "name changed");
+        client.assert(monday.exercises.map(e => e.position + " " + e.exerciseName).join(", ") === "1 Hack squat, 2 Incline press, 3 Seated leg curl", "exercises changed");
+    });
+%}
+
+### 10. Weekday 8 does not exist
+PUT http://localhost:8080/api/program/days/8
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "sessionType": "REST",
+  "name": "Rest",
+  "exercises": []
+}
+
+> {%
+    client.test("status is 400", function () {
+        client.assert(response.status === 400, "got " + response.status);
+    });
+%}
+
+### ---- Extra validation checks. Each breaks one rule and targets Tuesday, never Monday. ----
+
+### 11. Missing date parameter
+GET http://localhost:8080/api/program/today
+Authorization: Bearer {{token}}
+
+> {%
+    client.test("status is 400", function () {
+        client.assert(response.status === 400, "got " + response.status);
+    });
+%}
+
+### 12. repMax below repMin
+PUT http://localhost:8080/api/program/days/2
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "sessionType": "LIFT",
+  "name": "Legs",
+  "location": "Marino",
+  "startTime": "17:15",
+  "exercises": [
+    {"position": 1, "exerciseName": "Squat", "sets": 3, "repMin": 8, "repMax": 5, "rirMin": 1, "rirMax": 2, "startWeightLbs": null}
+  ]
+}
+
+> {%
+    client.test("status is 400", function () {
+        client.assert(response.status === 400, "got " + response.status);
+    });
+    client.test("the error names the broken rule", function () {
+        client.assert(response.body['exercises[0].repRangeValid'] !== undefined, 'missing error: exercises[0].repRangeValid');
+    });
+%}
+
+### 13. rirMax below rirMin
+PUT http://localhost:8080/api/program/days/2
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "sessionType": "LIFT",
+  "name": "Legs",
+  "location": "Marino",
+  "startTime": "17:15",
+  "exercises": [
+    {"position": 1, "exerciseName": "Squat", "sets": 3, "repMin": 5, "repMax": 8, "rirMin": 3, "rirMax": 1, "startWeightLbs": null}
+  ]
+}
+
+> {%
+    client.test("status is 400", function () {
+        client.assert(response.status === 400, "got " + response.status);
+    });
+    client.test("the error names the broken rule", function () {
+        client.assert(response.body['exercises[0].rirRangeValid'] !== undefined, 'missing error: exercises[0].rirRangeValid');
+    });
+%}
+
+### 14. Zero sets
+PUT http://localhost:8080/api/program/days/2
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "sessionType": "LIFT",
+  "name": "Legs",
+  "location": "Marino",
+  "startTime": "17:15",
+  "exercises": [
+    {"position": 1, "exerciseName": "Squat", "sets": 0, "repMin": 5, "repMax": 8, "rirMin": 1, "rirMax": 2, "startWeightLbs": null}
+  ]
+}
+
+> {%
+    client.test("status is 400", function () {
+        client.assert(response.status === 400, "got " + response.status);
+    });
+    client.test("the error names the broken rule", function () {
+        client.assert(response.body['exercises[0].sets'] !== undefined, 'missing error: exercises[0].sets');
+    });
+%}
+
+### 15. Blank exercise name
+PUT http://localhost:8080/api/program/days/2
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "sessionType": "LIFT",
+  "name": "Legs",
+  "location": "Marino",
+  "startTime": "17:15",
+  "exercises": [
+    {"position": 1, "exerciseName": " ", "sets": 3, "repMin": 5, "repMax": 8, "rirMin": 1, "rirMax": 2, "startWeightLbs": null}
+  ]
+}
+
+> {%
+    client.test("status is 400", function () {
+        client.assert(response.status === 400, "got " + response.status);
+    });
+    client.test("the error names the broken rule", function () {
+        client.assert(response.body['exercises[0].exerciseName'] !== undefined, 'missing error: exercises[0].exerciseName');
+    });
+%}
+
+### 16. Blank day name
+PUT http://localhost:8080/api/program/days/2
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "sessionType": "LIFT",
+  "name": "",
+  "location": "Marino",
+  "startTime": "17:15",
+  "exercises": [
+    {"position": 1, "exerciseName": "Squat", "sets": 3, "repMin": 5, "repMax": 8, "rirMin": 1, "rirMax": 2, "startWeightLbs": null}
+  ]
+}
+
+> {%
+    client.test("status is 400", function () {
+        client.assert(response.status === 400, "got " + response.status);
+    });
+    client.test("the error names the broken rule", function () {
+        client.assert(response.body['name'] !== undefined, 'missing error: name');
+    });
+%}
+
+### 17. Two exercises share a position
+PUT http://localhost:8080/api/program/days/2
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "sessionType": "LIFT",
+  "name": "Legs",
+  "location": "Marino",
+  "startTime": "17:15",
+  "exercises": [
+    {"position": 1, "exerciseName": "Squat", "sets": 3, "repMin": 5, "repMax": 8, "rirMin": 1, "rirMax": 2, "startWeightLbs": null},
+    {"position": 1, "exerciseName": "Lunge", "sets": 3, "repMin": 5, "repMax": 8, "rirMin": 1, "rirMax": 2, "startWeightLbs": null}
+  ]
+}
+
+> {%
+    client.test("status is 400", function () {
+        client.assert(response.status === 400, "got " + response.status);
+    });
+    client.test("the error names the broken rule", function () {
+        client.assert(response.body['positionsUnique'] !== undefined, 'missing error: positionsUnique');
+    });
+%}
+
+### 18. Weekday 0 does not exist
+PUT http://localhost:8080/api/program/days/0
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "sessionType": "LIFT",
+  "name": "Legs",
+  "location": "Marino",
+  "startTime": "17:15",
+  "exercises": [
+    {"position": 1, "exerciseName": "Squat", "sets": 3, "repMin": 5, "repMax": 8, "rirMin": 1, "rirMax": 2, "startWeightLbs": null}
+  ]
+}
+
+> {%
+    client.test("status is 400", function () {
+        client.assert(response.status === 400, "got " + response.status);
+    });
+%}
+
+### 19. History is still unchanged after every rejected request
+GET http://localhost:8080/api/program/changes
+Authorization: Bearer {{token}}
+
+> {%
+    client.test("status is 200", function () {
+        client.assert(response.status === 200, "got " + response.status);
+    });
+    client.test("no history record was added", function () {
+        client.assert(String(response.body.length) === client.global.get("historyCount"), "record count changed");
+        client.assert(String(response.body[0].id) === client.global.get("newestChangeId"), "newest record changed");
+    });
+%}
+
+### 20. Program is still unchanged: no Tuesday, Monday intact
+GET http://localhost:8080/api/program
+Authorization: Bearer {{token}}
+
+> {%
+    client.test("status is 200", function () {
+        client.assert(response.status === 200, "got " + response.status);
+    });
+    client.test("rejected requests created or changed nothing", function () {
+        client.assert(response.body.every(d => d.dayOfWeek !== 2), "Tuesday was created");
+        const monday = response.body.find(d => d.dayOfWeek === 1);
+        client.assert(monday.name === "Lift 1: legs + push", "name changed");
+        client.assert(monday.exercises.map(e => e.position + " " + e.exerciseName).join(", ") === "1 Hack squat, 2 Incline press, 3 Seated leg curl", "exercises changed");
+    });
+%}

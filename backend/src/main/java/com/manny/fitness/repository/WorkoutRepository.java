@@ -10,10 +10,10 @@ import java.util.Optional;
 
 public interface WorkoutRepository extends JpaRepository<Workout, Long> {
 
-    @Query("SELECT DISTINCT w FROM Workout w LEFT JOIN FETCH w.sets ORDER BY w.workoutDate DESC, w.id DESC")
+    @Query("SELECT DISTINCT w FROM Workout w LEFT JOIN FETCH w.sets LEFT JOIN FETCH w.programDay ORDER BY w.workoutDate DESC, w.id DESC")
     List<Workout> findAllByOrderByWorkoutDateDescIdDesc();
 
     @Override
-    @Query("SELECT DISTINCT w FROM Workout w LEFT JOIN FETCH w.sets WHERE w.id = :id")
+    @Query("SELECT DISTINCT w FROM Workout w LEFT JOIN FETCH w.sets LEFT JOIN FETCH w.programDay WHERE w.id = :id")
     Optional<Workout> findById(@Param("id") Long id);
 }
