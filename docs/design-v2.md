@@ -534,7 +534,7 @@ Method + URL for each feature; which tools Claude gets.
 | `DELETE`       | `/api/climb-sessions/{id}`       | Delete a session                                          | Not built yet |
 | `GET`          | `/api/climbs/pyramid`            | Retrieve climbs per grade (Query 3)                       | Not built yet |
 | `GET`          | `/api/check-ins/weekly?weekStart=` | Weekly report: lifts, sets, climbing, check-in (§5.1, §6.3) | Built       |
-| `PUT`          | `/api/weeks/{weekStart}/checkin` | Save average weight, waist, and notes                     | Not built yet |
+| `PUT`          | `/api/check-ins/{weekStart}`     | Save average weight, waist, and notes (§6.4)              | Built         |
 
 There is no logout endpoint: the frontend logs out by deleting its token.
 
@@ -715,6 +715,53 @@ queries are A–D in §5.1.
 
 **Assumptions:** see the end of query B for how planned and done sets are counted, and the end of query A for how a day
 counts as done.
+
+### 6.4 Save Weekly Check-In API
+
+**`PUT /api/check-ins/2026-03-02`** needs `Authorization: Bearer <token>`. It saves that week's check-in into
+`weekly_checkins` (§4.5). `weekStart` in the URL must be a Monday, checked by the same code as the report in §6.3.
+
+```json
+{"averageWeightLbs": 179.25, "waistInches": 32.00, "notes": "Felt strong"}
+```
+
+All three fields are optional, so `{}` is accepted and saves an empty check-in. `averageWeightLbs` and `waistInches`,
+when sent, must be greater than 0 and fit the column `NUMERIC(5,2)`: at most 3 digits before the decimal point and 2
+after (so `1000` and `179.256` are 400, not a database error).
+
+**Upsert:** one check-in per week (`week_start` is unique). If the week has no check-in, one is created and the answer is
+**201**. If it has one, that row is updated and the answer is **200**. `PUT` replaces the whole check-in, so a field that
+is left out is saved as `null`, and an old value is cleared (use `GET` first if you only want to change one field).
+
+**Timestamps:** `created_at` is set once and never changes (the column is `updatable = false` in the entity).
+`updated_at` is set to the current time in Java on every update, because the database does not do it. Both are cut to
+microseconds so the response matches what the database stores.
+
+The response is the saved check-in. It has no `weightChange`: that is worked out by the report (`GET /api/check-ins/weekly`).
+
+```json
+{
+  "weekStart": "2026-03-02",
+  "averageWeightLbs": 179.25,
+  "waistInches": 32.00,
+  "notes": "Felt strong",
+  "createdAt": "2026-03-08T19:04:11.482913Z",
+  "updatedAt": "2026-03-08T19:04:11.482913Z"
+}
+```
+
+| Status | When                                                              | Body                                                      |
+|--------|-------------------------------------------------------------------|-----------------------------------------------------------|
+| 201    | New check-in saved                                                | The check-in                                              |
+| 200    | Existing check-in updated                                         | The check-in                                              |
+| 400    | `weekStart` is not a valid date, or not a Monday                  | Spring's `timestamp`, `status`, `error`, `path`           |
+| 400    | Body missing, or not valid JSON                                   | Spring's `timestamp`, `status`, `error`, `path`           |
+| 400    | Weight or waist is 0 or negative, or has too many digits          | `{"averageWeightLbs": "must be greater than 0"}` (field name as key) |
+| 401    | No or invalid token                                               | As in §6.1                                                |
+
+**Known gaps:** if two requests create the *same new week* at the same instant, the second one hits the unique
+constraint and comes back as a 500, not a 409 (not tested). I accept this for a single user. A misspelled field name is
+ignored, so it is saved as `null`.
 
 ### Claude Connector Tools (not built yet)
 

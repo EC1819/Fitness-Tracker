@@ -1,20 +1,192 @@
-### Weekly check-in report. Run auth.http first (it saves {{token}}). Read-only: nothing here changes data.
+### Weekly check-in: save (PUT) and report (GET). Run auth.http first (it saves {{token}}).
+###
+### Part A saves check-ins and CHANGES DATA, so use an EMPTY weekly_checkins table (or a throwaway database, see
+### program.http for how). It writes the weeks 2026-12-07 and 2026-12-14. Running it a second time on the same database
+### fails at request 1 (200 instead of 201). To reset: DELETE FROM weekly_checkins WHERE week_start IN ('2026-12-07', '2026-12-14');
+### Run the file top to bottom: requests 2 and 3 save the timestamps that request 3 compares, and request 10 expects the
+### weights saved by requests 1 and 4.
 
-### 1. A Monday: returns lifts, sets, climbing and checkIn (checkIn is null if that week has none)
+### ---------------- Part A: PUT /api/check-ins/{weekStart} ----------------
+
+### 1. Create the week before (needed so the report can work out weightChange): 201
+PUT http://localhost:8080/api/check-ins/2026-12-07
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{"averageWeightLbs": 180.50, "waistInches": 32.50, "notes": "Previous week"}
+
+> {%
+    client.test("status is 201", function () {
+        client.assert(response.status === 201, "got " + response.status);
+    });
+    client.test("the saved check-in comes back", function () {
+        client.assert(response.body.weekStart === "2026-12-07", "wrong week");
+        client.assert(response.body.averageWeightLbs === 180.5, "wrong weight");
+        client.assert(response.body.notes === "Previous week", "wrong notes");
+    });
+%}
+
+### 2. Create the week under test: 201 (createdAt and updatedAt are the same on creation)
+PUT http://localhost:8080/api/check-ins/2026-12-14
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{"averageWeightLbs": 179.25, "waistInches": 32.00, "notes": "Felt strong"}
+
+> {%
+    client.test("status is 201", function () {
+        client.assert(response.status === 201, "got " + response.status);
+    });
+    client.test("createdAt equals updatedAt on creation", function () {
+        client.assert(response.body.createdAt === response.body.updatedAt, "timestamps differ");
+    });
+    client.global.set("checkInCreatedAt", response.body.createdAt);
+    client.global.set("checkInUpdatedAt", response.body.updatedAt);
+%}
+
+### 3. Update the same week: 200, updatedAt changes, createdAt does not
+PUT http://localhost:8080/api/check-ins/2026-12-14
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{"averageWeightLbs": 178.75, "waistInches": 31.75, "notes": "Updated"}
+
+> {%
+    client.test("status is 200", function () {
+        client.assert(response.status === 200, "got " + response.status);
+    });
+    client.test("the new values are saved", function () {
+        client.assert(response.body.averageWeightLbs === 178.75, "weight not updated");
+        client.assert(response.body.waistInches === 31.75, "waist not updated");
+        client.assert(response.body.notes === "Updated", "notes not updated");
+    });
+    client.test("createdAt did not change", function () {
+        client.assert(response.body.createdAt === client.global.get("checkInCreatedAt"), "createdAt changed");
+    });
+    client.test("updatedAt changed", function () {
+        client.assert(response.body.updatedAt !== client.global.get("checkInUpdatedAt"), "updatedAt did not change");
+    });
+%}
+
+### 4. Left-out fields are cleared (PUT replaces the whole check-in): 200, waist and notes become null
+PUT http://localhost:8080/api/check-ins/2026-12-14
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{"averageWeightLbs": 178.75}
+
+> {%
+    client.test("status is 200", function () {
+        client.assert(response.status === 200, "got " + response.status);
+    });
+    client.test("waist and notes are null", function () {
+        client.assert(response.body.waistInches === null, "waist not cleared");
+        client.assert(response.body.notes === null, "notes not cleared");
+        client.assert(response.body.averageWeightLbs === 178.75, "weight changed");
+    });
+%}
+
+### 5. Not a Monday: 400
+PUT http://localhost:8080/api/check-ins/2026-12-15
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{"averageWeightLbs": 179.25}
+
+> {%
+    client.test("status is 400", function () {
+        client.assert(response.status === 400, "got " + response.status);
+    });
+%}
+
+### 6. Weight 0: 400, and the error names the field
+PUT http://localhost:8080/api/check-ins/2026-12-14
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{"averageWeightLbs": 0}
+
+> {%
+    client.test("status is 400", function () {
+        client.assert(response.status === 400, "got " + response.status);
+    });
+    client.test("the error names averageWeightLbs", function () {
+        client.assert(response.body.averageWeightLbs !== undefined, "no averageWeightLbs error");
+    });
+%}
+
+### 7. Waist negative: 400
+PUT http://localhost:8080/api/check-ins/2026-12-14
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{"waistInches": -1}
+
+> {%
+    client.test("status is 400", function () {
+        client.assert(response.status === 400, "got " + response.status);
+    });
+%}
+
+### 8. Too many digits for NUMERIC(5,2): 400 (not a database error)
+PUT http://localhost:8080/api/check-ins/2026-12-14
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{"averageWeightLbs": 1000}
+
+> {%
+    client.test("status is 400", function () {
+        client.assert(response.status === 400, "got " + response.status);
+    });
+%}
+
+### 9. No token: 401
+PUT http://localhost:8080/api/check-ins/2026-12-14
+Content-Type: application/json
+
+{"averageWeightLbs": 179.25}
+
+> {%
+    client.test("status is 401", function () {
+        client.assert(response.status === 401, "got " + response.status);
+    });
+%}
+
+### ---------------- Part B: GET /api/check-ins/weekly (read-only) ----------------
+
+### 10. After saving, the report shows the check-in and weightChange (178.75 - 180.50 = -1.75)
 GET http://localhost:8080/api/check-ins/weekly?weekStart=2026-12-14
 Authorization: Bearer {{token}}
 
-### 2. Not a Monday: 400
+> {%
+    client.test("status is 200", function () {
+        client.assert(response.status === 200, "got " + response.status);
+    });
+    client.test("checkIn is there with the saved weight", function () {
+        client.assert(response.body.checkIn !== null, "checkIn is null");
+        client.assert(response.body.checkIn.averageWeightLbs === 178.75, "wrong weight");
+    });
+    client.test("weightChange is -1.75", function () {
+        client.assert(response.body.checkIn.weightChange === -1.75, "got " + response.body.checkIn.weightChange);
+    });
+%}
+
+### 11. A Monday: returns lifts, sets, climbing and checkIn (checkIn is null if that week has none)
+GET http://localhost:8080/api/check-ins/weekly?weekStart=2026-12-14
+Authorization: Bearer {{token}}
+
+### 12. Not a Monday: 400
 GET http://localhost:8080/api/check-ins/weekly?weekStart=2026-12-15
 Authorization: Bearer {{token}}
 
-### 3. Missing weekStart: 400
+### 13. Missing weekStart: 400
 GET http://localhost:8080/api/check-ins/weekly
 Authorization: Bearer {{token}}
 
-### 4. Not a date: 400
+### 14. Not a date: 400
 GET http://localhost:8080/api/check-ins/weekly?weekStart=banana
 Authorization: Bearer {{token}}
 
-### 5. No token: 401
+### 15. No token: 401
 GET http://localhost:8080/api/check-ins/weekly?weekStart=2026-12-14
