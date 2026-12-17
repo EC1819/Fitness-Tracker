@@ -1,0 +1,69 @@
+.number-field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-1);
+  min-width: 0;
+}
+
+.number-field .number-field__label {
+  display: block;
+  color: var(--text-2);
+  font: var(--t-footnote);
+}
+
+/* The box draws the background and focus ring, so the unit sits inside it. */
+.number-field__box {
+  display: flex;
+  align-items: center;
+  min-height: var(--row-min);
+  border-radius: var(--r-sm);
+  background: var(--surface-2);
+}
+
+.number-field__box:focus-within {
+  outline: 2px solid var(--blue-500);
+}
+
+.number-field--error .number-field__box {
+  outline: 2px solid var(--danger);
+}
+
+/* 17px text: iPhones zoom the page in when an input is under 16px. */
+.number-field .number-field__input {
+  flex: 1 1 auto;
+  width: 100%;
+  min-width: 0;
+  height: var(--row-min);
+  margin: 0;
+  padding: 0 var(--s-3);
+  border: 0;
+  border-radius: var(--r-sm);
+  outline: none;
+  background: none;
+  color: var(--text-1);
+  font: var(--t-body);
+  font-variant-numeric: tabular-nums;
+}
+
+.number-field__input::placeholder {
+  color: var(--text-3);
+  opacity: 1;
+}
+
+.number-field .number-field__input:disabled {
+  color: var(--text-3);
+  -webkit-text-fill-color: var(--text-3); /* Safari dims disabled text itself */
+  opacity: 1;
+}
+
+.number-field__unit {
+  padding-right: var(--s-3);
+  color: var(--text-2);
+  font: var(--t-body);
+}
+
+.number-field__error {
+  margin: 0;
+  color: var(--danger);
+  font: var(--t-footnote);
+}

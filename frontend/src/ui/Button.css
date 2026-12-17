@@ -1,0 +1,102 @@
+/* The selectors use two classes (.button.button--filled) so they beat
+   App.css's button[type='submit'] rule while the old screens still exist. */
+.button {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--s-2);
+  margin: 0;
+  border: 0;
+  border-radius: var(--r-md);
+  font: var(--t-headline);
+  white-space: nowrap;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation; /* no double-tap zoom */
+  transition: transform var(--dur-press) var(--ease-standard);
+}
+
+.button:focus-visible {
+  outline: 2px solid var(--blue-500);
+  outline-offset: 2px;
+}
+
+/* Sizes */
+.button.button--large {
+  min-height: 50px;
+  padding: 0 var(--s-5);
+}
+
+.button.button--regular {
+  min-height: 44px;
+  padding: 0 var(--s-4);
+}
+
+.button.button--small {
+  min-height: 32px;
+  padding: 0 var(--s-3);
+  border-radius: var(--r-sm);
+  font: var(--t-subhead);
+  font-weight: 600;
+}
+
+/* Invisible padding that grows the 32px button's tap area to 44px. */
+.button.button--small::after {
+  content: '';
+  position: absolute;
+  inset: -6px 0;
+}
+
+.button.button--block {
+  display: flex;
+  width: 100%;
+}
+
+.button.button--icon-only {
+  min-width: 44px;
+  padding: 0;
+}
+
+/* Variants */
+.button.button--filled {
+  background: var(--blue-600);
+  color: var(--on-accent);
+}
+
+.button.button--tinted {
+  background: var(--blue-tint);
+  color: var(--blue-300);
+}
+
+.button.button--plain {
+  background: none;
+  color: var(--blue-500);
+}
+
+/* Only inside a confirm sheet (DESIGN.md). */
+.button.button--destructive {
+  background: color-mix(in srgb, var(--danger) 16%, transparent);
+  color: var(--danger);
+}
+
+/* Pressed. data-pressed shows the same look without a finger, for the
+   Kitchen page. */
+.button:is(:active, [data-pressed]):not(:disabled) {
+  transform: scale(0.98);
+}
+
+.button.button--filled:is(:active, [data-pressed]):not(:disabled) {
+  background: var(--blue-700);
+}
+
+.button:is(.button--tinted, .button--plain, .button--destructive):is(:active, [data-pressed]):not(:disabled) {
+  opacity: 0.7;
+}
+
+/* Disabled looks the same for every variant, and is never faded blue. */
+.button.button:disabled {
+  background: var(--surface-2);
+  color: var(--text-3);
+  cursor: default;
+}

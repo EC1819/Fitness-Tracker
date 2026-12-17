@@ -1,0 +1,80 @@
+/* --count and --index are set by the component: how many options there are
+   and which one is selected. */
+.segmented-control {
+  position: relative;
+  display: flex;
+  height: 32px;
+  padding: 2px;
+  border-radius: var(--r-sm);
+  background: var(--surface-3);
+}
+
+.segmented-control__thumb {
+  position: absolute;
+  top: 2px;
+  bottom: 2px;
+  left: 2px;
+  width: calc((100% - 4px) / var(--count));
+  border-radius: var(--r-sm);
+  /* One step lighter than the track. */
+  background: color-mix(in srgb, var(--text-1) 20%, var(--surface-3));
+  transform: translateX(calc(100% * var(--index)));
+  transition: transform var(--dur-fast) var(--ease-standard);
+}
+
+[data-theme='light'] .segmented-control__thumb {
+  background: var(--surface-1);
+}
+
+/* Disabled: a darker thumb, so the --text-3 label stays readable on it. */
+.segmented-control:has(:disabled) .segmented-control__thumb {
+  background: var(--surface-2);
+}
+
+.segmented-control .segmented-control__option {
+  position: relative;
+  display: flex;
+  flex: 1 1 0;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+  color: var(--text-1);
+  font: var(--t-footnote);
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* Grows the tap area from 28px to 44px. */
+.segmented-control__option::after {
+  content: '';
+  position: absolute;
+  inset: -8px 0;
+}
+
+/* Hidden but still focusable, unlike display: none. */
+.segmented-control .segmented-control__input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.segmented-control__input:checked + .segmented-control__label {
+  font-weight: 600;
+}
+
+.segmented-control__input:disabled + .segmented-control__label {
+  color: var(--text-3);
+}
+
+.segmented-control__option:has(:focus-visible) {
+  border-radius: var(--r-sm);
+  outline: 2px solid var(--blue-500);
+}
+
+.segmented-control__option:has(:disabled) {
+  cursor: default;
+}

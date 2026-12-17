@@ -1,0 +1,50 @@
+/* Heights match ListRow: 44px, or 56px with a subtitle. */
+.skeleton {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: var(--s-2);
+  min-height: var(--row-min);
+  padding: 0 var(--s-4);
+  opacity: 0;
+  /* Invisible for the first 150ms, so a fast load never flashes. */
+  animation: skeleton-appear 1ms linear 150ms forwards;
+}
+
+.skeleton--subtitle {
+  min-height: 56px;
+}
+
+.skeleton__bar {
+  width: 55%;
+  height: 12px;
+  border-radius: var(--r-sm);
+  background: var(--surface-2);
+  animation: skeleton-pulse 1.4s ease-in-out infinite alternate;
+}
+
+.skeleton__bar--short {
+  width: 35%;
+  height: 10px;
+}
+
+/* For screen readers only. */
+.skeleton__label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+@keyframes skeleton-appear {
+  to { opacity: 1; }
+}
+
+@keyframes skeleton-pulse {
+  to { background: var(--surface-3); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .skeleton__bar { animation: none; }
+}

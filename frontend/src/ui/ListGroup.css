@@ -1,0 +1,24 @@
+.list-group {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  overflow: hidden; /* keeps a pressed row inside the rounded corners */
+  background: var(--surface-1);
+  border-radius: var(--r-md);
+}
+
+/* Hairline between rows, inset 16px from the leading edge. The group draws
+   it, so rows don't need to know whether they are first or last. */
+.list-group > li {
+  position: relative;
+}
+
+.list-group > li + li::before {
+  content: '';
+  position: absolute;
+  z-index: 1;
+  top: 0;
+  right: 0;
+  left: var(--s-4);
+  border-top: 0.5px solid var(--separator);
+}

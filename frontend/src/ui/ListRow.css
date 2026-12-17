@@ -1,0 +1,63 @@
+.list-row__content {
+  display: flex;
+  align-items: center;
+  gap: var(--s-3);
+  width: 100%;
+  min-height: var(--row-min);
+  margin: 0;
+  padding: var(--s-2) var(--s-4);
+  border: 0;
+  border-radius: 0;
+  background: none;
+  color: var(--text-1);
+  font: var(--t-body);
+  font-variant-numeric: tabular-nums;
+  text-align: left;
+  white-space: normal;
+}
+
+.list-row__content--tappable {
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.list-row__content--tappable:is(:active, [data-pressed]) {
+  background: var(--surface-2);
+}
+
+/* The group clips its corners, so the ring is drawn inside the row. */
+.list-row__content--tappable:focus-visible {
+  outline: 2px solid var(--blue-500);
+  outline-offset: -2px;
+}
+
+.list-row__icon {
+  color: var(--blue-500);
+}
+
+.list-row__text {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-width: 0; /* lets a long title wrap instead of pushing the value out */
+  overflow-wrap: anywhere;
+}
+
+.list-row__title--strong {
+  font: var(--t-headline);
+}
+
+.list-row__subtitle {
+  color: var(--text-2);
+  font: var(--t-footnote);
+  font-variant-numeric: tabular-nums;
+}
+
+.list-row__value {
+  flex-shrink: 0;
+  color: var(--text-2);
+}
+
+.list-row__chevron {
+  color: var(--text-2);
+}

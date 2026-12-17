@@ -1,0 +1,63 @@
+.kitchen {
+  padding-bottom: calc(var(--tab-h) + var(--safe-bottom) + var(--s-10));
+  color: var(--text-1);
+}
+
+.kitchen__content {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-8);
+  padding: var(--s-3) var(--margin) 0;
+}
+
+.kitchen__stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-4);
+}
+
+.kitchen__row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-3);
+}
+
+.kitchen__note {
+  color: var(--text-2);
+  font: var(--t-footnote);
+}
+
+.kitchen__icons {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
+  gap: var(--s-4) var(--s-2);
+}
+
+.kitchen__icon {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--s-1);
+  color: var(--text-2);
+  font: var(--t-caption2);
+}
+
+.kitchen__icon-pair {
+  display: flex;
+  gap: var(--s-2);
+  color: var(--text-1);
+}
+
+/* A small screen inside the page, to show the NavBar with a back button. */
+.kitchen__frame {
+  height: 220px;
+  overflow-y: auto;
+  border: 0.5px solid var(--separator);
+  border-radius: var(--r-md);
+}
+
+.kitchen__frame-body {
+  height: 400px;
+  padding: 0 var(--margin);
+}

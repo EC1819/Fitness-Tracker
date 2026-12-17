@@ -1,0 +1,46 @@
+/* Fixed to the bottom, as wide as the #root column. The only blurred
+   surface in the app. */
+.tab-bar {
+  position: fixed;
+  z-index: 5;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  display: flex;
+  max-width: 600px;
+  margin: 0 auto;
+  padding-bottom: var(--safe-bottom);
+  background: var(--material-bar);
+  border-top: 0.5px solid var(--separator);
+  -webkit-backdrop-filter: blur(20px) saturate(180%);
+  backdrop-filter: blur(20px) saturate(180%);
+}
+
+.tab-bar__tab {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  height: var(--tab-h);
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  color: var(--text-2);
+  font: var(--t-caption2);
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+}
+
+.tab-bar__tab--active {
+  color: var(--blue-500);
+}
+
+.tab-bar__tab:focus-visible {
+  outline: 2px solid var(--blue-500);
+  outline-offset: -2px;
+}

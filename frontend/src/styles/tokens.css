@@ -9,6 +9,7 @@
   --separator: rgba(84, 84, 88, 0.6);
   --separator-opaque: #38383A;
   --material-bar: rgba(22, 22, 24, 0.82); /* tab bar only, with blur */
+  --scrim: rgba(0, 0, 0, 0.5); /* dims the page behind a sheet */
 
   /* Text */
   --text-1: #FFFFFF;
@@ -21,6 +22,7 @@
   --blue-600: #0A6FDB;   /* filled button background (white label 4.9:1) */
   --blue-700: #095DB8;   /* filled button pressed */
   --blue-tint: rgba(10, 132, 255, 0.16);
+  --on-accent: #FFFFFF;  /* label on a filled button, in both themes */
 
   /* Semantics: one meaning each */
   --lift: var(--blue-500);

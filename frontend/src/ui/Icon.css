@@ -1,0 +1,6 @@
+/* The color comes from the text color of whatever the icon sits in
+   (fill="currentColor"), so there is no color here. */
+.icon {
+  display: block;
+  flex-shrink: 0;
+}
