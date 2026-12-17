@@ -4,7 +4,8 @@ import "./NavBar.css";
 
 // Put it first in a screen. The bar sticks to the top, and the large title
 // below it scrolls away. Once it's gone, the bar shows the small title.
-export default function NavBar({ title, subtitle, backLabel, onBack, trailing }) {
+// eyebrow is the small line above the large title, subtitle the one below.
+export default function NavBar({ title, eyebrow, subtitle, backLabel, onBack, trailing }) {
     const barRef = useRef(null);
     const titleRef = useRef(null);
     const [isCollapsed, setIsCollapsed] = useState(false);
@@ -38,6 +39,7 @@ export default function NavBar({ title, subtitle, backLabel, onBack, trailing })
                 <div className="nav-bar__trailing">{trailing}</div>
             </div>
             <div className="nav-bar__large">
+                {eyebrow && <p className="nav-bar__subtitle">{eyebrow}</p>}
                 <h1 ref={titleRef} className="nav-bar__large-title">
                     {title}
                 </h1>

@@ -5,7 +5,7 @@ import "./Skeleton.css";
 export default function Skeleton({ rows = 3, subtitle = false }) {
     return Array.from({ length: rows }, (_, index) => (
         <li key={index} className={`skeleton${subtitle ? " skeleton--subtitle" : ""}`}>
-            {index === 0 && <span className="skeleton__label">Loading</span>}
+            {index === 0 && <span className="visually-hidden">Loading</span>}
             <span className="skeleton__bar" />
             {subtitle && <span className="skeleton__bar skeleton__bar--short" />}
         </li>

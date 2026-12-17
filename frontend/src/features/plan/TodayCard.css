@@ -1,0 +1,11 @@
+.today-card__name {
+  margin: 0;
+  color: var(--text-1);
+  font: var(--t-title1);
+}
+
+.today-card__meta {
+  color: var(--text-2);
+  font: var(--t-subhead);
+  font-variant-numeric: tabular-nums;
+}

@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { apiFetch } from "../api";
+import { todayIso } from "../dateUtils";
 import { formatFieldErrors, describeFetchError } from "../errorMessages";
 import { requiredError, positiveError } from "../formValidation";
 import { exerciseNameKey } from "../exerciseNames";
@@ -17,10 +18,6 @@ const ROW_LABELS = {
     reps: "Reps",
     weightLbs: "Weight",
 };
-
-function today() {
-    return new Date().toISOString().slice(0, 10);
-}
 
 function newRow() {
     return {
@@ -90,7 +87,7 @@ function validateRows(rows) {
 }
 
 export default function WorkoutForm({ onSaved, onCancel }) {
-    const [workoutDate, setWorkoutDate] = useState(today());
+    const [workoutDate, setWorkoutDate] = useState(todayIso);
     const [notes, setNotes] = useState("");
     const [rows, setRows] = useState([newRow()]);
     const [formErrors, setFormErrors] = useState([]);

@@ -77,8 +77,6 @@ export default function BodyScreen() {
 
     return (
         <section>
-            <h2>Body</h2>
-
             {metricsStatus === "loading" && <p>Loading stats...</p>}
             {metricsStatus === "empty" && (
                 <p>Add a measurement to see your stats.</p>

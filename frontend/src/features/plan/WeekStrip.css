@@ -1,0 +1,72 @@
+.week-strip {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.week-strip__day {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--s-2);
+  padding: var(--s-2) 0;
+  border-radius: var(--r-md);
+  color: var(--text-2);
+}
+
+.week-strip__day--today {
+  background: var(--surface-2);
+  color: var(--text-1);
+}
+
+.week-strip__letter {
+  font: var(--t-caption);
+}
+
+.week-strip__day--today .week-strip__letter {
+  font-weight: 700;
+}
+
+.week-strip__mark {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+}
+
+/* A ring is grey until the session is logged. */
+.week-strip__ring {
+  position: absolute;
+  inset: 0;
+  border: 3px solid var(--text-2);
+  border-radius: 50%;
+  opacity: 0.5;
+}
+
+.week-strip__ring--lift {
+  border-color: var(--lift);
+  opacity: 1;
+}
+
+.week-strip__ring--climb {
+  border-color: var(--climb);
+  opacity: 1;
+}
+
+/* The climb ring sits inside the lift ring when a day has both. */
+.week-strip__ring--inner {
+  inset: 6px;
+}
+
+.week-strip__rest {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--text-2);
+  opacity: 0.5;
+}

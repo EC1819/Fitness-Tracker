@@ -44,8 +44,6 @@ export default function WorkoutsScreen() {
 
     return (
         <section>
-            <h2>Workouts</h2>
-
             <button type="button" className="btn-primary" onClick={() => setIsAddOpen(true)}>
                 Add
             </button>

@@ -7,6 +7,14 @@
   border-radius: var(--r-md);
 }
 
+/* The negative margin cancels the card's padding, so row text lines up with
+   the rest of the card. */
+.list-group.list-group--plain {
+  margin: 0 calc(-1 * var(--s-4));
+  background: none;
+  border-radius: 0;
+}
+
 /* Hairline between rows, inset 16px from the leading edge. The group draws
    it, so rows don't need to know whether they are first or last. */
 .list-group > li {

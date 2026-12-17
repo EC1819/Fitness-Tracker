@@ -3,6 +3,7 @@ import { apiFetch } from "../api";
 import { formatFieldErrors, describeFetchError } from "../errorMessages";
 import { requiredError, positiveError } from "../formValidation";
 import ErrorMessage from "../components/ErrorMessage.jsx";
+import ThemePicker from "../components/ThemePicker.jsx";
 
 const LABELS = {
     heightIn: "Height",
@@ -22,6 +23,10 @@ function validate({ heightIn, sex }) {
 }
 
 export default function ProfileScreen({ onSaved, onLogout }) {
+    // App passes onSaved only during first-time setup. After that the screen
+    // has a NavBar with the title, and the theme switch lives here.
+    const isFirstSetup = Boolean(onSaved);
+
     const [heightIn, setHeightIn] = useState("");
     const [sex, setSex] = useState("MALE");
     const [message, setMessage] = useState("");
@@ -80,7 +85,7 @@ export default function ProfileScreen({ onSaved, onLogout }) {
     return (
         <section>
             <div className="card">
-                <h2>Profile</h2>
+                {isFirstSetup && <h2>Profile</h2>}
                 <form onSubmit={handleSubmit} noValidate>
                     <label>
                         Height (inches) *
@@ -113,6 +118,7 @@ export default function ProfileScreen({ onSaved, onLogout }) {
                 {message && <p>{message}</p>}
                 <ErrorMessage messages={formErrors} />
             </div>
+            {!isFirstSetup && <ThemePicker />}
             {onLogout && (
                 <button type="button" className="btn-block" onClick={onLogout}>
                     Log out

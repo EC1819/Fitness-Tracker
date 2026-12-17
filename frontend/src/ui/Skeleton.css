@@ -28,13 +28,16 @@
   height: 10px;
 }
 
-/* For screen readers only. */
-.skeleton__label {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
+.skeleton-circle {
+  display: block;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: var(--surface-2);
+  opacity: 0;
+  animation:
+    skeleton-appear 1ms linear 150ms forwards,
+    skeleton-pulse 1.4s ease-in-out infinite alternate;
 }
 
 @keyframes skeleton-appear {
@@ -47,4 +50,5 @@
 
 @media (prefers-reduced-motion: reduce) {
   .skeleton__bar { animation: none; }
+  .skeleton-circle { animation: skeleton-appear 1ms linear 150ms forwards; }
 }

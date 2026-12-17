@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { applyTheme } from "../theme";
+import Avatar from "../ui/Avatar.jsx";
 import Button from "../ui/Button.jsx";
 import Card from "../ui/Card.jsx";
 import EmptyState from "../ui/EmptyState.jsx";
@@ -13,6 +14,7 @@ import SectionHeader from "../ui/SectionHeader.jsx";
 import SegmentedControl from "../ui/SegmentedControl.jsx";
 import Sheet from "../ui/Sheet.jsx";
 import Skeleton from "../ui/Skeleton.jsx";
+import SkeletonCircle from "../ui/SkeletonCircle.jsx";
 import TabBar from "../ui/TabBar.jsx";
 import "./Kitchen.css";
 
@@ -81,8 +83,9 @@ export default function Kitchen() {
         <div className="kitchen">
             <NavBar
                 title="Kitchen"
+                eyebrow="Eyebrow, above the title"
                 subtitle={`Every primitive in every state · ${taps} taps`}
-                trailing={<Button variant="plain" icon="user" aria-label="Profile" onClick={countTap} />}
+                trailing={<Avatar initials="M" label="Profile" onClick={countTap} />}
             />
 
             <div className="kitchen__content">
@@ -128,6 +131,14 @@ export default function Kitchen() {
                     </Button>
                 </Section>
 
+                <Section title="Avatar">
+                    <div className="kitchen__row">
+                        <Avatar initials="M" label="One initial" onClick={countTap} />
+                        <Avatar initials="EC" label="Two initials" onClick={countTap} />
+                        <Avatar initials="" label="No name" onClick={countTap} />
+                    </div>
+                </Section>
+
                 <Section title="Icon · regular and fill">
                     <div className="kitchen__icons">
                         {ICON_NAMES.map((name) => (
@@ -158,12 +169,26 @@ export default function Kitchen() {
                     <ListGroup>
                         <ListRow title="A group with one row" />
                     </ListGroup>
+                    <ListGroup>
+                        <ListRow dot="lift" title="Lift dot" />
+                        <ListRow dot="climb" title="Climb dot" />
+                        <ListRow
+                            dot="claude"
+                            title="Claude dot"
+                            subtitle="A long subtitle stops after two lines, so a reason or a note that goes on and on can't push everything else off the screen."
+                        />
+                        <ListRow action title="Action row" onClick={countTap} />
+                    </ListGroup>
                 </Section>
 
                 <Section title="Card">
                     <Card>
                         <h3 className="t-title3">One unit you act on</h3>
                         <p className="t-subhead">At most one per screen.</p>
+                        <ListGroup plain>
+                            <ListRow title="A plain group" subtitle="No background of its own" />
+                            <ListRow title="Inside the card" />
+                        </ListGroup>
                         <Button size="large" block onClick={countTap}>
                             Start workout
                         </Button>
@@ -201,6 +226,7 @@ export default function Kitchen() {
                     <ListGroup aria-busy="true">
                         <Skeleton rows={2} subtitle />
                     </ListGroup>
+                    <SkeletonCircle />
                 </Section>
 
                 <Section title="Empty state">

@@ -1,25 +1,28 @@
-import { useEffect, useState } from "react";
+import { Fragment, useEffect, useState } from "react";
 import "./App.css";
 import { apiFetch, clearToken, getToken, setUnauthorizedHandler } from "./api";
 import { describeFetchError } from "./errorMessages";
-import HomeScreen from "./screens/HomeScreen.jsx";
+import TodayScreen from "./screens/TodayScreen.jsx";
 import BodyScreen from "./screens/BodyScreen.jsx";
 import WorkoutsScreen from "./screens/WorkoutsScreen.jsx";
+import ProgressScreen from "./screens/ProgressScreen.jsx";
 import ProfileScreen from "./screens/ProfileScreen.jsx";
 import WelcomeScreen from "./screens/WelcomeScreen.jsx";
 import LoginScreen from "./screens/LoginScreen.jsx";
-import BottomNav from "./components/BottomNav.jsx";
 import ThemeToggle from "./components/ThemeToggle.jsx";
+import NavBar from "./ui/NavBar.jsx";
+import TabBar from "./ui/TabBar.jsx";
 
-const SCREENS = {
-  home: HomeScreen,
-  body: BodyScreen,
-  workouts: WorkoutsScreen,
-  profile: ProfileScreen,
+// Today isn't here: it draws its own NavBar, with the date and the avatar.
+const TAB_SCREENS = {
+  training: { title: "Training", Screen: WorkoutsScreen },
+  progress: { title: "Progress", Screen: ProgressScreen },
+  body: { title: "Body", Screen: BodyScreen },
 };
 
 export default function App() {
-  const [activeTab, setActiveTab] = useState("home");
+  const [activeTab, setActiveTab] = useState("today");
+  const [isProfileOpen, setIsProfileOpen] = useState(false);
   const [isAuthenticated, setIsAuthenticated] = useState(() => Boolean(getToken()));
   const [profileStatus, setProfileStatus] = useState("loading");
   const [profileErrorMsg, setProfileErrorMsg] = useState("");
@@ -47,7 +50,20 @@ export default function App() {
         });
   }, [isAuthenticated]);
 
+  // Every tab change goes through here, so each screen starts at the top.
+  function showTab(tab) {
+    setActiveTab(tab);
+    setIsProfileOpen(false);
+    window.scrollTo(0, 0);
+  }
+
+  function openProfile() {
+    setIsProfileOpen(true);
+    window.scrollTo(0, 0);
+  }
+
   function handleLogin() {
+    showTab("today");
     setProfileStatus("loading");
     setIsAuthenticated(true);
   }
@@ -60,11 +76,43 @@ export default function App() {
   function handleProfileSaved() {
     setProfileStatus("exists");
     setIsOnboarding(false);
-    setActiveTab("home");
+    showTab("today");
   }
 
+  // Logged in with a profile: the app itself.
+  if (isAuthenticated && profileStatus === "exists") {
+    let screen;
+    if (isProfileOpen) {
+      screen = (
+          <>
+            <NavBar title="Profile" backLabel="Today" onBack={() => showTab("today")} />
+            <ProfileScreen onLogout={handleLogout} />
+          </>
+      );
+    } else if (activeTab === "today") {
+      screen = <TodayScreen onOpenProfile={openProfile} />;
+    } else {
+      const { title, Screen } = TAB_SCREENS[activeTab];
+      // The key gives each tab its own NavBar, so a collapsed title isn't
+      // carried over to the next tab.
+      screen = (
+          <Fragment key={activeTab}>
+            <NavBar title={title} />
+            <Screen />
+          </Fragment>
+      );
+    }
+
+    return (
+        <main>
+          {screen}
+          <TabBar activeTab={activeTab} onTabChange={showTab} />
+        </main>
+    );
+  }
+
+  // Before that: login, loading and first-time setup.
   let content;
-  let showNav = false;
 
   if (!isAuthenticated) {
     content = <LoginScreen onLogin={handleLogin} />;
@@ -72,17 +120,10 @@ export default function App() {
     content = <p>Loading...</p>;
   } else if (profileStatus === "error") {
     content = <p className="error-banner">{profileErrorMsg}</p>;
-  } else if (profileStatus === "missing" && !isOnboarding) {
+  } else if (!isOnboarding) {
     content = <WelcomeScreen onGetStarted={() => setIsOnboarding(true)} />;
-  } else if (profileStatus === "missing" && isOnboarding) {
-    content = <ProfileScreen onSaved={handleProfileSaved} onLogout={handleLogout} />;
-  } else if (activeTab === "profile") {
-    content = <ProfileScreen onLogout={handleLogout} />;
-    showNav = true;
   } else {
-    const ActiveScreen = SCREENS[activeTab];
-    content = <ActiveScreen />;
-    showNav = true;
+    content = <ProfileScreen onSaved={handleProfileSaved} onLogout={handleLogout} />;
   }
 
   return (
@@ -92,9 +133,6 @@ export default function App() {
           <ThemeToggle />
         </header>
         {content}
-        {showNav && (
-            <BottomNav activeTab={activeTab} onTabChange={setActiveTab} />
-        )}
       </main>
   );
 }

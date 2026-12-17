@@ -1,0 +1,7 @@
+/* The space at the bottom keeps the last row clear of the tab bar. */
+.today-screen {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-6);
+  padding: 0 var(--margin) calc(var(--tab-h) + var(--safe-bottom) + var(--s-6));
+}

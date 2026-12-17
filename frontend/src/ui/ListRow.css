@@ -35,6 +35,17 @@
   color: var(--blue-500);
 }
 
+.list-row__dot {
+  flex-shrink: 0;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+}
+
+.list-row__dot--lift { background: var(--lift); }
+.list-row__dot--climb { background: var(--climb); }
+.list-row__dot--claude { background: var(--claude); }
+
 .list-row__text {
   display: flex;
   flex: 1 1 auto;
@@ -47,7 +58,16 @@
   font: var(--t-headline);
 }
 
+.list-row__title--action {
+  color: var(--blue-500);
+}
+
+/* At most two lines: a long reason or note shouldn't fill the screen. */
 .list-row__subtitle {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
   color: var(--text-2);
   font: var(--t-footnote);
   font-variant-numeric: tabular-nums;

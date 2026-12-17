@@ -22,38 +22,42 @@
 }
 
 /* Light theme: the same token names with the light colors. Only tokens the
-   current screens and src/ui use are mapped; the others (climb, claude,
-   success, pr) still have their dark values, so add a light value here when
-   something starts using one.
+   screens and src/ui use are mapped; the others (success, pr) still
+   have their dark values, so add a light value here when something starts
+   using one.
    This must load after tokens.css: :root and [data-theme] have the same
    specificity, so the later rule wins. */
 [data-theme='light'] {
   color-scheme: light;
 
-  --bg: #fff;
+  --bg: #f2f1f4; /* light grey, so white lists and cards stand out */
   --surface-1: #fff;
   --separator: #e5e4e7;
   --text-1: #08060d;
   --text-2: #6b6375;
-  --blue-500: #aa3bff;
-  --blue-600: #aa3bff;
+  --blue-500: #0868cc;
+  --blue-600: #0a6fdb;
   --danger: #d23a3a;
 
-  --surface-2: #f2f1f4;
-  --surface-3: #e5e4e7;
+  --surface-2: #e9e8ec;
+  --surface-3: #dddce1;
   --separator-opaque: #e5e4e7;
   --material-bar: rgba(255, 255, 255, 0.82);
   --text-3: #a5a0ad;
-  --blue-300: #8a1fe0;
-  --blue-700: #8f2bdb;
-  --blue-tint: rgba(170, 59, 255, 0.1);
+  --blue-300: #095db8;
+  --blue-700: #095db8;
+  --blue-tint: rgba(10, 111, 219, 0.12);
+  --climb: #c26a00;
+  --climb-tint: rgba(194, 106, 0, 0.14);
+  --claude: #8b3fd9;
+  --claude-tint: rgba(139, 63, 217, 0.12);
 
   --danger-bg: rgba(210, 58, 58, 0.1);
   --shadow: rgba(0, 0, 0, 0.08) 0 2px 8px;
 }
 
 /* Full width on phones, a centered 600px column on larger screens.
-   .bottom-nav in App.css has the same max-width. */
+   .tab-bar in ui/TabBar.css has the same max-width. */
 #root {
   max-width: 600px;
   margin: 0 auto;

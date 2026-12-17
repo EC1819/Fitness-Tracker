@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { apiFetch } from "../api";
+import { todayIso } from "../dateUtils";
 import { formatFieldErrors, describeFetchError } from "../errorMessages";
 import { requiredError, positiveError } from "../formValidation";
 import ErrorMessage from "./ErrorMessage.jsx";
@@ -11,10 +12,6 @@ const LABELS = {
     waistIn: "Waist",
     hipIn: "Hip",
 };
-
-function today() {
-    return new Date().toISOString().slice(0, 10);
-}
 
 function validate({ measurementDate, bodyWeightLbs, neckIn, waistIn, hipIn }) {
     const errors = {};
@@ -40,7 +37,7 @@ function validate({ measurementDate, bodyWeightLbs, neckIn, waistIn, hipIn }) {
 }
 
 export default function MeasurementForm({ onSaved, onCancel }) {
-    const [measurementDate, setMeasurementDate] = useState(today());
+    const [measurementDate, setMeasurementDate] = useState(todayIso);
     const [bodyWeightLbs, setBodyWeightLbs] = useState("");
     const [neckIn, setNeckIn] = useState("");
     const [waistIn, setWaistIn] = useState("");
