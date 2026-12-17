@@ -44,6 +44,7 @@ After saving or deleting, refetch the list instead of editing it locally
 Every screen handles loading, empty lists, and errors with a clear message
 A 400 inside a popup keeps the popup open and shows the error under the form
 Rules
+Before any frontend change, read DESIGN.md and follow its rules and banned list.
 Don't add npm libraries without asking me first and explaining why
 Don't change backend code; if the frontend needs an API change, tell me first
 Plain CSS only until I ask otherwise

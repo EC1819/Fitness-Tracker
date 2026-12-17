@@ -1,21 +1,18 @@
+/* Old variable names, pointed at the new tokens (styles/tokens.css) so the
+   current screens keep working. Delete each alias once no screen uses it.
+   --bg and --danger have the same name in both, so they need no alias. */
 :root {
-  --text: #6b6375;
-  --text-h: #08060d;
-  --bg: #fff;
-  --card-bg: #fff;
-  --border: #e5e4e7;
-  --accent: #aa3bff;
-  --accent-bg: rgba(170, 59, 255, 0.1);
-  --accent-border: rgba(170, 59, 255, 0.5);
-  --danger: #d23a3a;
-  --danger-bg: rgba(210, 58, 58, 0.1);
-  --shadow: rgba(0, 0, 0, 0.08) 0 2px 8px;
-
-  --sans: system-ui, 'Segoe UI', Roboto, sans-serif;
+  --text: var(--text-2);
+  --text-h: var(--text-1);
+  --card-bg: var(--surface-1);
+  --border: var(--separator);
+  --accent: var(--blue-500);
+  --danger-bg: rgba(255, 69, 58, 0.16);
+  --shadow: none;
+  --sans: var(--font);
 
   font: 16px/145% var(--sans);
   letter-spacing: 0.1px;
-  color-scheme: light;
   color: var(--text);
   background: var(--bg);
   font-synthesis: none;
@@ -24,31 +21,31 @@
   -moz-osx-font-smoothing: grayscale;
 }
 
-[data-theme='dark'] {
-  --text: #9ca3af;
-  --text-h: #f3f4f6;
-  --bg: #16171d;
-  --card-bg: #1f2028;
-  --border: #2e303a;
-  --accent: #c084fc;
-  --accent-bg: rgba(192, 132, 252, 0.15);
-  --accent-border: rgba(192, 132, 252, 0.5);
-  --danger: #f87171;
-  --danger-bg: rgba(248, 113, 113, 0.15);
-  --shadow: rgba(0, 0, 0, 0.3) 0 2px 8px;
-  color-scheme: dark;
+/* Light theme: the same token names with the light colors. Only tokens the
+   current screens use are mapped; the others still have their dark values,
+   so add a light value here when a screen starts using one.
+   This must load after tokens.css: :root and [data-theme] have the same
+   specificity, so the later rule wins. */
+[data-theme='light'] {
+  color-scheme: light;
+
+  --bg: #fff;
+  --surface-1: #fff;
+  --separator: #e5e4e7;
+  --text-1: #08060d;
+  --text-2: #6b6375;
+  --blue-500: #aa3bff;
+  --blue-600: #aa3bff;
+  --danger: #d23a3a;
+
+  --danger-bg: rgba(210, 58, 58, 0.1);
+  --shadow: rgba(0, 0, 0, 0.08) 0 2px 8px;
 }
 
-* {
-  box-sizing: border-box;
-}
-
-body {
-  margin: 0;
-}
-
+/* Full width on phones, a centered 600px column on larger screens.
+   .bottom-nav in App.css has the same max-width. */
 #root {
-  max-width: 420px;
+  max-width: 600px;
   margin: 0 auto;
   min-height: 100svh;
   display: flex;
@@ -89,8 +86,4 @@ h2 {
 h3 {
   font-size: 15px;
   margin-bottom: 8px;
-}
-
-p {
-  margin: 0;
 }

@@ -1,0 +1,78 @@
+:root {
+  color-scheme: dark;
+
+  /* Surfaces: neutral, never blue-tinted */
+  --bg: #000000;
+  --surface-1: #1C1C1E;  /* grouped lists, the one emphasized card */
+  --surface-2: #2C2C2E;  /* inputs, pressed rows, groups inside sheets */
+  --surface-3: #3A3A3C;  /* segmented track, steppers, skeleton highlight */
+  --separator: rgba(84, 84, 88, 0.6);
+  --separator-opaque: #38383A;
+  --material-bar: rgba(22, 22, 24, 0.82); /* tab bar only, with blur */
+
+  /* Text */
+  --text-1: #FFFFFF;
+  --text-2: #8E8E93;     /* secondary; 5.2:1 on surface-1 */
+  --text-3: #636366;     /* disabled and placeholder ONLY, never information */
+
+  /* Blue: the only accent */
+  --blue-300: #409CFF;   /* text on tinted fills */
+  --blue-500: #0A84FF;   /* links, icons, chart lines, selected tab */
+  --blue-600: #0A6FDB;   /* filled button background (white label 4.9:1) */
+  --blue-700: #095DB8;   /* filled button pressed */
+  --blue-tint: rgba(10, 132, 255, 0.16);
+
+  /* Semantics: one meaning each */
+  --lift: var(--blue-500);
+  --climb: #FF9F0A;
+  --climb-tint: rgba(255, 159, 10, 0.16);
+  --claude: #C084FC;     /* proposals, recap, AI notes only */
+  --claude-tint: rgba(192, 132, 252, 0.14);
+  --success: #30D158;    /* completed set, on plan */
+  --pr: #FFD60A;         /* PR glyph only, always with icon + label */
+  --danger: #FF453A;
+
+  /* Type: SF Pro through the system stack; weights 400 / 600 / 700 only */
+  --font: -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif;
+  --font-rounded: ui-rounded, -apple-system, system-ui, sans-serif; /* big timer and summary numerals only */
+  --t-large:    700 34px/41px var(--font);
+  --t-title1:   700 28px/34px var(--font);
+  --t-title2:   700 22px/28px var(--font);
+  --t-title3:   600 20px/25px var(--font);
+  --t-headline: 600 17px/22px var(--font);
+  --t-body:     400 17px/22px var(--font);
+  --t-callout:  400 16px/21px var(--font);
+  --t-subhead:  400 15px/20px var(--font);
+  --t-footnote: 400 13px/18px var(--font);
+  --t-caption:  400 12px/16px var(--font);
+  --t-caption2: 400 11px/13px var(--font);
+
+  /* Spacing: 4-px grid */
+  --s-1: 4px; --s-2: 8px; --s-3: 12px; --s-4: 16px; --s-5: 20px;
+  --s-6: 24px; --s-8: 32px; --s-10: 40px;
+  --margin: 20px;   /* screen side margin */
+  --row-min: 44px;  /* minimum touch target and list row height */
+
+  /* Radii: three only */
+  --r-sm: 8px;   /* inputs, chips, segmented thumb */
+  --r-md: 12px;  /* grouped lists, the emphasized card, buttons */
+  --r-lg: 20px;  /* sheet top corners */
+
+  /* Chrome */
+  --nav-h: 44px;
+  --tab-h: 49px; /* plus env(safe-area-inset-bottom) */
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+
+  /* Motion */
+  --dur-press: 100ms;
+  --dur-fast: 160ms;
+  --dur-base: 240ms;
+  --dur-sheet: 380ms;
+  --ease-standard: cubic-bezier(0.2, 0, 0, 1);
+  --ease-sheet: cubic-bezier(0.32, 0.72, 0, 1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root { --dur-fast: 0ms; --dur-base: 0ms; --dur-sheet: 0ms; }
+}

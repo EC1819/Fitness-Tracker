@@ -1,0 +1,42 @@
+/* Reset: remove the browser defaults every screen would otherwise undo. */
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  -webkit-text-size-adjust: 100%; /* no automatic text zoom when an iPhone rotates */
+}
+
+/* Tabular numerals give every digit the same width, so columns line up
+   and a changing number doesn't make the text around it jump. */
+body {
+  margin: 0;
+  font-family: var(--font);
+  font-variant-numeric: tabular-nums;
+}
+
+p {
+  margin: 0;
+}
+
+/* Type classes: one per --t-* token in tokens.css. */
+.t-large { font: var(--t-large); }
+.t-title1 { font: var(--t-title1); }
+.t-title2 { font: var(--t-title2); }
+.t-title3 { font: var(--t-title3); }
+.t-headline { font: var(--t-headline); }
+.t-body { font: var(--t-body); }
+.t-callout { font: var(--t-callout); }
+.t-subhead { font: var(--t-subhead); }
+.t-footnote { font: var(--t-footnote); }
+.t-caption { font: var(--t-caption); }
+.t-caption2 { font: var(--t-caption2); }
+
+/* The font shorthand above also resets font-variant-numeric, so it has to
+   be switched back on here, after those rules. */
+[class^='t-'],
+[class*=' t-'] {
+  font-variant-numeric: tabular-nums;
+}
