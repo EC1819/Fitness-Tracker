@@ -1,6 +1,7 @@
 # Fitness Tracker v2 – Design Doc
 
-**Build status:** the V2 and V3 tables, the program endpoints (§6.1) and the proposal endpoints (§6.2) exist. Anything marked *not built yet* is design only.
+**Build status:** the V2 and V3 tables, the program endpoints (§6.1), the proposal endpoints (§6.2) and the weekly
+check-in report (§5.1, §6.3) exist. Anything marked *not built yet* is design only.
 
 ## 1. Goal
 
@@ -236,6 +237,22 @@ approved or rejected.
 My own edits (`PUT`) write rows with `status = 'APPROVED'`, `proposed_by = 'ME'`, `decided_at` filled in and
 `change_reason` empty. Proposals (§6.2) start as `PROPOSED` and are updated in place when decided.
 
+**V3 additions (`V3__add_plan_change_day.sql`):**
+
+- `day_of_week` stores the weekday a change is for (1 = Monday, 7 = Sunday, `CHECK` 1–7). It is needed because a
+  proposal can be made for a weekday that has no `program_days` row yet. In that case `program_day_id` is `NULL` and
+  cannot say which weekday the proposal is for, so approval reads the weekday from here and creates the day. V3 also
+  fills it in for older rows by copying the weekday from their day; it stays `NULL` for rows whose day was already
+  deleted.
+- `version` is a counter used with JPA's `@Version` annotation for **optimistic locking**. Hibernate adds 1 on every
+  update and adds `WHERE version = ?` to it. If two requests load the same proposal and both try to decide it, the first
+  update succeeds and raises the version. The second update matches no row, Hibernate throws an
+  `OptimisticLockingFailureException`, and the API answers 409. Without it, the second request could silently overwrite
+  the first.
+- `version` is **separate from the stale-plan check** (§6.2). The stale check compares `previous_plan` with what the day
+  looks like *now* and catches a day that changed *while a proposal was waiting*. `version` only catches two requests
+  deciding *the same proposal at the same instant*. One protects the program, the other protects the proposal row.
+
 This table allows me to see how my workout program changes over time. It also allows me to understand why Claude
 recommended certain adjustments.
 
@@ -317,7 +334,7 @@ The backend (Hibernate, `LEFT JOIN FETCH`) generates the real SQL. `:dayOfWeek` 
 parameter of `GET /api/program/today?date=...` (Monday = 1, Sunday = 7). The server's clock is never used, so "today"
 is the app's local date.
 
-### Query 2: This Week's Planned vs. Completed Workouts (not built yet)
+### Query 2: This Week's Planned vs. Completed Workouts (built as query A in §5.1)
 
 **Purpose:** Compare the workouts that were planned against the workouts that were actually completed during the week.
 
@@ -370,6 +387,134 @@ GROUP BY grade
 ORDER BY grade;
 ```
 
+### 5.1 Weekly check-in report: queries A–D (built)
+
+These four queries build `GET /api/check-ins/weekly` (§6.3). They run in `WeeklySummaryService` with Spring's
+`JdbcClient`. Every date is a named parameter (`:weekStart`, `:weekEnd`), never text added to the SQL. `:weekEnd` is
+`:weekStart + 6 days`, so `BETWEEN :weekStart AND :weekEnd` covers exactly seven days (Monday to Sunday, both ends
+included).
+
+**Why `JdbcClient` and records, not JPA entities.** Entities are for things we create and edit (a program day, a
+proposal). This report creates and edits nothing: it summarizes rows from several tables into numbers. Writing it as SQL
+shows exactly what the database does, and a record is enough to hold the result. No entity or repository was added.
+
+#### A. Lifts (Query 2 for any week)
+
+```sql
+SELECT pd.day_of_week,
+       pd.name,
+       CAST(:weekStart AS date) + (pd.day_of_week - 1) AS planned_date,
+       w.workout_date,
+       CASE WHEN w.id IS NULL THEN 'missed' ELSE 'done' END AS status
+FROM program_days pd
+         LEFT JOIN workouts w
+                   ON w.program_day_id = pd.id
+                       AND w.workout_date BETWEEN :weekStart AND :weekEnd
+WHERE pd.session_type = 'LIFT'
+ORDER BY pd.day_of_week, w.workout_date;
+```
+
+- Query 2 with `:weekStart` in place of `CURRENT_DATE`. `planned_date` is new: the Monday plus `day_of_week - 1` puts
+  each weekday on the calendar.
+- The date range is in the `ON` clause, not in `WHERE`. In `WHERE` it would remove the missed days (their
+  `workout_date` is `NULL`) and turn the `LEFT JOIN` into an `INNER JOIN`. In `ON`, a workout from another week just
+  fails to match, so the day shows as `missed`.
+- A day is `done` if a workout in that week is linked to it (`workouts.program_day_id`), whatever date it was done on.
+  A day later in the week that has not happened yet is also `missed`.
+- If two workouts in the same week are linked to the same day, that day appears twice.
+
+#### B. Sets
+
+```sql
+WITH planned AS (
+    SELECT COALESCE(SUM(pe.sets), 0) AS planned_sets
+    FROM program_days pd
+             JOIN planned_exercises pe ON pe.program_day_id = pd.id
+    WHERE pd.session_type = 'LIFT'
+),
+     done AS (
+         SELECT COUNT(*) AS done_sets
+         FROM workouts w
+                  JOIN exercise_sets es ON es.workout_id = w.id
+         WHERE w.workout_date BETWEEN :weekStart AND :weekEnd
+     )
+SELECT planned.planned_sets, done.done_sets
+FROM planned,
+     done;
+```
+
+- A **CTE** (`WITH name AS (...)`) is a named sub-query. Here each one returns a single row with a single number, and
+  the last `SELECT` puts the two side by side.
+- `planned` adds up `sets` over all `LIFT` days. `done` counts the rows of `exercise_sets` (one row is one set) in
+  workouts dated in the week.
+- `COALESCE(x, 0)` returns its first argument that is not `NULL`. `SUM` over zero rows is `NULL`, not 0, so without it
+  an empty plan would give a null instead of 0. `COUNT(*)` never returns `NULL`.
+- **Assumptions.** `program_days` is one weekly template with no week column, so `plannedSets` is the *current* plan's
+  weekly total, even when asking about a past week. If the plan changed since then, an old week is compared with
+  today's plan. `doneSets` counts every set in that week's workouts, including workouts not linked to a program day
+  and exercises that are not in the plan.
+
+#### C. Climbing
+
+```sql
+SELECT COUNT(DISTINCT cs.id)                                AS sessions,
+       COUNT(c.id)                                          AS climbs,
+       COUNT(c.id) FILTER (WHERE c.sent)                    AS sends,
+       COUNT(c.id) FILTER (WHERE c.sent AND c.attempts = 1) AS flashes,
+       MAX(c.grade) FILTER (WHERE c.sent)                   AS hardest_send
+FROM climb_sessions cs
+         LEFT JOIN climbs c ON c.climb_session_id = cs.id
+WHERE cs.session_date BETWEEN :weekStart AND :weekEnd;
+```
+
+- There is no `GROUP BY`, so the whole week is one group and the query **always returns exactly one row**. An empty
+  week gives `0, 0, 0, 0, NULL` instead of no row.
+- The join repeats a session once for each of its climbs. `COUNT(DISTINCT cs.id)` counts each session once. A plain
+  `COUNT(cs.id)` would count a session with 3 climbs three times.
+- `COUNT(c.id)` skips `NULL`s. A session with no climbs has no matching `c` row (`LEFT JOIN`), so it counts as a session
+  and adds 0 climbs. `COUNT(*)` would count it as one climb.
+- `FILTER (WHERE condition)` makes one aggregate look only at the rows that match, so one query can compute several
+  different counts. `MAX(c.grade) FILTER (WHERE c.sent)` is the highest grade among sent climbs only, and `NULL` when
+  there are none. The grade is a number (VB = -1, V0 = 0), so a sent VB gives `-1`, which is not `NULL`.
+- A **flash** is a climb with `sent` and `attempts = 1`.
+
+#### D. Weekly check-in with weight change
+
+```sql
+WITH with_previous AS (
+    SELECT week_start,
+           average_weight_lbs,
+           waist_inches,
+           notes,
+           LAG(average_weight_lbs) OVER (ORDER BY week_start) AS previous_weight,
+           LAG(week_start) OVER (ORDER BY week_start)         AS previous_week_start
+    FROM weekly_checkins
+)
+SELECT week_start,
+       average_weight_lbs,
+       waist_inches,
+       notes,
+       CASE
+           WHEN previous_week_start = week_start - 7 THEN average_weight_lbs - previous_weight
+           END AS weight_change
+FROM with_previous
+WHERE week_start = :weekStart;
+```
+
+- `LAG(column) OVER (ORDER BY week_start)` is a **window function**: for each row it returns the value from the
+  previous row in that order, without collapsing rows the way `GROUP BY` does. The first row has no previous row, so
+  it gets `NULL`.
+- **Why `LAG` runs in the CTE.** `WHERE` runs *before* window functions. If `WHERE week_start = :weekStart` were in the
+  same query as `LAG`, only one row would be left and `LAG` would have nothing before it, so `weight_change` would
+  always be `NULL`. The CTE computes `LAG` over every check-in first, and the outer query then keeps the requested
+  week.
+- `LAG(week_start)` is an addition to the plain `LAG` on the weight. It returns the date of the previous check-in, so
+  `weight_change` is only filled in when that check-in is exactly 7 days earlier. If a week was skipped, the result is
+  `NULL` and not a change over several weeks.
+- `weight_change` is also `NULL` when either week has no weight (`NULL` minus anything is `NULL`), and when there is no
+  previous check-in. If there is no check-in for the requested week, the query returns no row and the response has
+  `"checkIn": null`.
+
 ## 6. Endpoints and connector tools
 
 Method + URL for each feature; which tools Claude gets.
@@ -388,7 +533,7 @@ Method + URL for each feature; which tools Claude gets.
 | `GET` / `POST` | `/api/climb-sessions`            | List sessions / log a session with its climbs             | Not built yet |
 | `DELETE`       | `/api/climb-sessions/{id}`       | Delete a session                                          | Not built yet |
 | `GET`          | `/api/climbs/pyramid`            | Retrieve climbs per grade (Query 3)                       | Not built yet |
-| `GET`          | `/api/weeks/{weekStart}`         | Planned vs. completed (Query 2), plus that week's check-in | Not built yet |
+| `GET`          | `/api/check-ins/weekly?weekStart=` | Weekly report: lifts, sets, climbing, check-in (§5.1, §6.3) | Built       |
 | `PUT`          | `/api/weeks/{weekStart}/checkin` | Save average weight, waist, and notes                     | Not built yet |
 
 There is no logout endpoint: the frontend logs out by deleting its token.
@@ -525,6 +670,51 @@ the day link and `version` ever change on a row.
 **Known gaps:** `@Version` protects one proposal. Two *different* changes to the same weekday sent at the same instant are
 not fully protected. The second one is rolled back, but if both create a day that does not exist yet it can come back
 as a 500 instead of a 409 (not tested). I accept this for a single user.
+
+### 6.3 Weekly Check-In Report API
+
+**`GET /api/check-ins/weekly?weekStart=2026-03-02`** needs `Authorization: Bearer <token>`. It only reads data. The
+queries are A–D in §5.1.
+
+`weekStart` is required, a date as `YYYY-MM-DD`, and must be a Monday. The week runs from `weekStart` to
+`weekStart + 6 days`.
+
+```json
+{
+  "weekStart": "2026-03-02",
+  "weekEnd": "2026-03-08",
+  "lifts": [
+    {"dayOfWeek": 1, "name": "Lift 1: legs + push", "plannedDate": "2026-03-02", "workoutDate": "2026-03-02", "status": "done"},
+    {"dayOfWeek": 3, "name": "Lift 2: pull", "plannedDate": "2026-03-04", "workoutDate": null, "status": "missed"}
+  ],
+  "sets": {"plannedSets": 10, "doneSets": 7},
+  "climbing": {"sessions": 2, "climbs": 9, "sends": 6, "flashes": 2, "hardestSend": 4},
+  "checkIn": {
+    "weekStart": "2026-03-02",
+    "averageWeightLbs": 179.25,
+    "waistInches": 32.00,
+    "notes": "Felt strong",
+    "weightChange": -1.25
+  }
+}
+```
+
+- `lifts` is empty when there are no planned `LIFT` days. `status` is `done` or `missed`.
+- `climbing` is always present. An empty week gives zeros and `"hardestSend": null`. `hardestSend` is a grade number
+  (VB = -1, V0 = 0), not a label.
+- `checkIn` is `null` when there is no check-in for that week (the response is still 200, because the other sections
+  are valid). Inside it, `averageWeightLbs`, `waistInches` and `notes` are `null` when left out. `weightChange` is this
+  week's average minus the previous week's, and is `null` when there is no check-in exactly one week earlier or a
+  weight is missing.
+
+| Status | When                                            | Body                                            |
+|--------|-------------------------------------------------|-------------------------------------------------|
+| 400    | `weekStart` is missing or not a valid date      | Spring's `timestamp`, `status`, `error`, `path` |
+| 400    | `weekStart` is a valid date but not a Monday    | Spring's `timestamp`, `status`, `error`, `path` |
+| 401    | No or invalid token                             | As in §6.1                                      |
+
+**Assumptions:** see the end of query B for how planned and done sets are counted, and the end of query A for how a day
+counts as done.
 
 ### Claude Connector Tools (not built yet)
 

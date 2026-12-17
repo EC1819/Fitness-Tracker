@@ -1,0 +1,20 @@
+### Weekly check-in report. Run auth.http first (it saves {{token}}). Read-only: nothing here changes data.
+
+### 1. A Monday: returns lifts, sets, climbing and checkIn (checkIn is null if that week has none)
+GET http://localhost:8080/api/check-ins/weekly?weekStart=2026-12-14
+Authorization: Bearer {{token}}
+
+### 2. Not a Monday: 400
+GET http://localhost:8080/api/check-ins/weekly?weekStart=2026-12-15
+Authorization: Bearer {{token}}
+
+### 3. Missing weekStart: 400
+GET http://localhost:8080/api/check-ins/weekly
+Authorization: Bearer {{token}}
+
+### 4. Not a date: 400
+GET http://localhost:8080/api/check-ins/weekly?weekStart=banana
+Authorization: Bearer {{token}}
+
+### 5. No token: 401
+GET http://localhost:8080/api/check-ins/weekly?weekStart=2026-12-14
