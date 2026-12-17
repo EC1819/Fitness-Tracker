@@ -1,0 +1,17 @@
+.active-workout__exercises {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-6);
+}
+
+.active-workout__stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-4);
+}
+
+.active-workout__footer {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-2);
+}

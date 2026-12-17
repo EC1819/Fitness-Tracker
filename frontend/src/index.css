@@ -22,9 +22,7 @@
 }
 
 /* Light theme: the same token names with the light colors. Only tokens the
-   screens and src/ui use are mapped; the others (success, pr) still
-   have their dark values, so add a light value here when something starts
-   using one.
+   screens and src/ui use are mapped.
    This must load after tokens.css: :root and [data-theme] have the same
    specificity, so the later rule wins. */
 [data-theme='light'] {
@@ -47,6 +45,8 @@
   --blue-300: #095db8;
   --blue-700: #095db8;
   --blue-tint: rgba(10, 111, 219, 0.12);
+  --success: #248a3d;
+  --pr: #b07d00;
   --climb: #c26a00;
   --climb-tint: rgba(194, 106, 0, 0.14);
   --claude: #8b3fd9;

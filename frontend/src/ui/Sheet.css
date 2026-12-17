@@ -70,22 +70,42 @@ html:has(.sheet[open]) {
 
 .sheet__bar {
   display: grid;
-  grid-template-columns: 1fr auto 1fr;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
   flex-shrink: 0;
   align-items: center;
   padding: var(--s-2) var(--s-1) 0;
+  touch-action: none; /* swiping here moves the sheet, not the page */
 }
 
-.sheet__title {
-  grid-column: 2;
+.sheet__leading {
+  justify-self: start;
+}
+
+.sheet__heading {
+  min-width: 0;
+  text-align: center;
+}
+
+.sheet .sheet__title {
   margin: 0;
   color: var(--text-1);
   font: var(--t-headline);
 }
 
-.sheet__close {
-  grid-column: 3;
+.sheet__subtitle {
+  color: var(--text-2);
+  font: var(--t-footnote);
+  font-variant-numeric: tabular-nums;
+}
+
+.sheet__trailing {
   justify-self: end;
+}
+
+.sheet__footer {
+  flex-shrink: 0;
+  padding: var(--s-2) var(--s-4) calc(var(--s-3) + var(--safe-bottom));
+  border-top: 0.5px solid var(--separator);
 }
 
 .sheet__body {

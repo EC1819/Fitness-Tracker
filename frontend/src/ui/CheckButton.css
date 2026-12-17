@@ -1,0 +1,42 @@
+/* 44px to tap, 34px to look at. */
+.check-button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: var(--r-sm);
+  background: none;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+}
+
+.check-button__box {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  border: 1.5px solid var(--text-3);
+  border-radius: var(--r-sm);
+  color: var(--text-3);
+  transition: transform var(--dur-press) var(--ease-standard);
+}
+
+.check-button--checked .check-button__box {
+  border-color: var(--success);
+  background: var(--success);
+  color: var(--bg);
+}
+
+.check-button:active .check-button__box {
+  transform: scale(0.94);
+}
+
+.check-button:focus-visible {
+  outline: 2px solid var(--blue-500);
+}

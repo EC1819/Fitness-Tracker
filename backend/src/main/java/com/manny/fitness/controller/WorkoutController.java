@@ -23,7 +23,8 @@ public class WorkoutController {
 
     @PostMapping
     public ResponseEntity<WorkoutResponse> createWorkout(@Valid @RequestBody WorkoutRequest request) {
-        Workout saved = service.createWorkout(request.workoutDate(), request.notes(), request.sets());
+        Workout saved = service.createWorkout(request.workoutDate(), request.programDayId(), request.notes(),
+                request.sets());
         return ResponseEntity.status(HttpStatus.CREATED).body(WorkoutResponse.from(saved));
     }
 

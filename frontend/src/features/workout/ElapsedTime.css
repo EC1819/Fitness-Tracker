@@ -1,0 +1,4 @@
+.elapsed-time {
+  font-family: var(--font-rounded);
+  font-variant-numeric: tabular-nums;
+}

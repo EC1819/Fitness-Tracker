@@ -2,6 +2,10 @@ import { Fragment, useEffect, useState } from "react";
 import "./App.css";
 import { apiFetch, clearToken, getToken, setUnauthorizedHandler } from "./api";
 import { describeFetchError } from "./errorMessages";
+import { todayIso } from "./dateUtils";
+import { startDraft } from "./features/workout/workoutDraft";
+import { useWorkoutDraft } from "./features/workout/useWorkoutDraft";
+import ActiveWorkout from "./screens/ActiveWorkout.jsx";
 import TodayScreen from "./screens/TodayScreen.jsx";
 import BodyScreen from "./screens/BodyScreen.jsx";
 import WorkoutsScreen from "./screens/WorkoutsScreen.jsx";
@@ -27,6 +31,12 @@ export default function App() {
   const [profileStatus, setProfileStatus] = useState("loading");
   const [profileErrorMsg, setProfileErrorMsg] = useState("");
   const [isOnboarding, setIsOnboarding] = useState(false);
+
+  // The workout in progress lives here, above the tabs, so it survives
+  // switching between them. savedCount goes up after each saved workout.
+  const workout = useWorkoutDraft();
+  const [isWorkoutOpen, setIsWorkoutOpen] = useState(false);
+  const [savedCount, setSavedCount] = useState(0);
 
   useEffect(() => {
     setUnauthorizedHandler(() => setIsAuthenticated(false));
@@ -62,6 +72,11 @@ export default function App() {
     window.scrollTo(0, 0);
   }
 
+  function startWorkout(day) {
+    workout.update(() => startDraft(day, todayIso(), Date.now()));
+    setIsWorkoutOpen(true);
+  }
+
   function handleLogin() {
     showTab("today");
     setProfileStatus("loading");
@@ -79,8 +94,12 @@ export default function App() {
     showTab("today");
   }
 
-  // Logged in with a profile: the app itself.
-  if (isAuthenticated && profileStatus === "exists") {
+  // Logged in with a profile: the app itself. With a workout in progress it
+  // also opens when the profile couldn't be loaded, so bad gym wifi can't lock
+  // you out of your sets.
+  const hasDraft = workout.draft !== null;
+  const isReady = profileStatus === "exists" || (profileStatus === "error" && hasDraft);
+  if (isAuthenticated && isReady) {
     let screen;
     if (isProfileOpen) {
       screen = (
@@ -90,7 +109,14 @@ export default function App() {
           </>
       );
     } else if (activeTab === "today") {
-      screen = <TodayScreen onOpenProfile={openProfile} />;
+      screen = (
+          <TodayScreen
+              hasDraft={hasDraft}
+              onStartWorkout={startWorkout}
+              onResumeWorkout={() => setIsWorkoutOpen(true)}
+              onOpenProfile={openProfile}
+          />
+      );
     } else {
       const { title, Screen } = TAB_SCREENS[activeTab];
       // The key gives each tab its own NavBar, so a collapsed title isn't
@@ -104,8 +130,17 @@ export default function App() {
     }
 
     return (
-        <main>
-          {screen}
+        <main className={hasDraft ? "has-workout-bar" : undefined}>
+          {/* A new key makes React rebuild the screen, which loads its data
+              again. That's how a saved workout shows up right away. */}
+          <Fragment key={savedCount}>{screen}</Fragment>
+          <ActiveWorkout
+              workout={workout}
+              isOpen={isWorkoutOpen}
+              onOpen={() => setIsWorkoutOpen(true)}
+              onHide={() => setIsWorkoutOpen(false)}
+              onSaved={() => setSavedCount((prev) => prev + 1)}
+          />
           <TabBar activeTab={activeTab} onTabChange={showTab} />
         </main>
     );

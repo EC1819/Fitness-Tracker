@@ -3,6 +3,7 @@ import { applyTheme } from "../theme";
 import Avatar from "../ui/Avatar.jsx";
 import Button from "../ui/Button.jsx";
 import Card from "../ui/Card.jsx";
+import CheckButton from "../ui/CheckButton.jsx";
 import EmptyState from "../ui/EmptyState.jsx";
 import Icon from "../ui/Icon.jsx";
 import InlineError from "../ui/InlineError.jsx";
@@ -10,12 +11,14 @@ import ListGroup from "../ui/ListGroup.jsx";
 import ListRow from "../ui/ListRow.jsx";
 import NavBar from "../ui/NavBar.jsx";
 import NumberField from "../ui/NumberField.jsx";
+import ProgressLine from "../ui/ProgressLine.jsx";
 import SectionHeader from "../ui/SectionHeader.jsx";
 import SegmentedControl from "../ui/SegmentedControl.jsx";
 import Sheet from "../ui/Sheet.jsx";
 import Skeleton from "../ui/Skeleton.jsx";
 import SkeletonCircle from "../ui/SkeletonCircle.jsx";
 import TabBar from "../ui/TabBar.jsx";
+import TextField from "../ui/TextField.jsx";
 import "./Kitchen.css";
 
 const VARIANTS = ["filled", "tinted", "plain", "destructive"];
@@ -37,6 +40,9 @@ const ICON_NAMES = [
     "x",
     "warning-circle",
     "trash",
+    "caret-down",
+    "caret-up",
+    "trophy",
 ];
 const THEMES = [
     { value: "dark", label: "Dark" },
@@ -67,6 +73,8 @@ export default function Kitchen() {
     const [weight, setWeight] = useState("185.5");
     const [reps, setReps] = useState("");
     const [badReps, setBadReps] = useState("-2");
+    const [name, setName] = useState("");
+    const [isChecked, setIsChecked] = useState(false);
     const [openSheet, setOpenSheet] = useState(null);
     const [taps, setTaps] = useState(0);
 
@@ -219,6 +227,35 @@ export default function Kitchen() {
                     <NumberField label="Disabled" unit="lb" value="45" onChange={setWeight} disabled />
                 </Section>
 
+                <Section title="Number field · compact">
+                    <div className="kitchen__row">
+                        <NumberField compact decimal label="Weight" value={weight} onChange={setWeight} />
+                        <NumberField compact label="Reps" placeholder="10" value={reps} onChange={setReps} />
+                        <NumberField compact isInvalid label="Invalid" value={badReps} onChange={setBadReps} />
+                    </div>
+                </Section>
+
+                <Section title="Text field">
+                    <TextField label="Name" placeholder="Placeholder" value={name} onChange={setName} />
+                </Section>
+
+                <Section title="Check button">
+                    <div className="kitchen__row">
+                        <CheckButton checked={false} label="Always off" onClick={countTap} />
+                        <CheckButton checked label="Always on" onClick={countTap} />
+                        <CheckButton
+                            checked={isChecked}
+                            label="Try it"
+                            onClick={() => setIsChecked((prev) => !prev)}
+                        />
+                    </div>
+                </Section>
+
+                <Section title="Progress line · thin and thick">
+                    <ProgressLine label="Thin example" value={4} max={19} />
+                    <ProgressLine thick label="Thick example" value={72} max={150} />
+                </Section>
+
                 <Section title="Skeleton">
                     <ListGroup aria-busy="true">
                         <Skeleton rows={2} />
@@ -294,7 +331,23 @@ export default function Kitchen() {
                 </div>
             </Sheet>
 
-            <Sheet open={openSheet === "full"} onClose={closeSheet} title="Full height" size="full">
+            <Sheet
+                open={openSheet === "full"}
+                onClose={closeSheet}
+                title="Full height"
+                subtitle="Subtitle"
+                size="full"
+                leading={
+                    <Button variant="plain" icon="caret-down" aria-label="Hide" onClick={closeSheet} />
+                }
+                trailing={
+                    <Button variant="plain" onClick={closeSheet}>
+                        Finish
+                    </Button>
+                }
+                progress={<ProgressLine label="Progress example" value={4} max={19} />}
+                footer={<p className="kitchen__note">The footer stays in view. Swipe the header down to close.</p>}
+            >
                 <ListGroup>
                     {Array.from({ length: 24 }, (_, index) => (
                         <ListRow key={index} title={`Row ${index + 1}`} navigates onClick={countTap} />

@@ -1,0 +1,50 @@
+.workout-summary {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-6);
+}
+
+.workout-summary__saved {
+  color: var(--text-2);
+  font: var(--t-subhead);
+}
+
+.workout-summary .workout-summary__name {
+  margin: 0;
+  color: var(--text-1);
+  font: var(--t-title1);
+}
+
+.workout-summary__stats {
+  display: grid;
+  grid-template-columns: repeat(3, auto);
+  justify-content: space-between;
+  gap: var(--s-4);
+}
+
+.workout-summary__stat {
+  display: flex;
+  flex-direction: column;
+}
+
+.workout-summary__value {
+  color: var(--text-1);
+  font: var(--t-title2);
+  font-family: var(--font-rounded);
+  font-variant-numeric: tabular-nums;
+}
+
+.workout-summary__label {
+  color: var(--text-2);
+  font: var(--t-footnote);
+}
+
+.workout-summary__record {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-1);
+}
+
+.workout-summary__trophy {
+  color: var(--pr);
+}

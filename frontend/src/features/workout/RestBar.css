@@ -1,0 +1,37 @@
+.rest-bar {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  min-height: 56px;
+  padding: var(--s-2) var(--s-1) var(--s-2) var(--s-4);
+  border-radius: var(--r-md);
+  background: var(--surface-2);
+  color: var(--text-1);
+}
+
+.rest-bar__clock {
+  display: flex;
+  flex-direction: column;
+  min-width: 52px;
+}
+
+.rest-bar__label {
+  color: var(--text-2);
+  font: var(--t-caption);
+}
+
+.rest-bar__time {
+  font: var(--t-title2);
+  font-family: var(--font-rounded);
+  font-variant-numeric: tabular-nums;
+}
+
+.rest-bar__line {
+  flex: 1 1 auto;
+  min-width: var(--s-4);
+}
+
+.rest-bar__done {
+  flex: 1 1 auto;
+  font: var(--t-headline);
+}

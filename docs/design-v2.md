@@ -283,8 +283,9 @@ Add the following column:
 
 It is nullable because sets logged before V2 have no RIR value. When provided, it must be 0 or more (`CHECK`).
 
-**API note:** the backend stores `program_day_id` and `reps_left`, but the workout endpoints do not accept or return
-them yet.
+**API note:** `POST /api/workouts` accepts both as optional fields: `programDayId` on the workout and `repsLeft` on each
+set. Requests without them work as before and store `NULL`. A `programDayId` that does not exist is a 400 with
+`{"programDayId": "does not exist"}`, and nothing is saved. Every workout response includes both.
 
 ### 4.8 Relationships and Deletion Behavior
 

@@ -1,0 +1,189 @@
+.exercise-block {
+  display: flex;
+  flex-direction: column;
+}
+
+.exercise-block__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-3);
+}
+
+.exercise-block .exercise-block__name {
+  margin: 0;
+  color: var(--text-1);
+  font: var(--t-title3);
+  overflow-wrap: anywhere;
+}
+
+.exercise-block__target {
+  color: var(--text-2);
+  font: var(--t-subhead);
+  font-variant-numeric: tabular-nums;
+}
+
+/* The finished exercise, folded into one row. */
+.exercise-block__folded {
+  display: flex;
+  align-items: center;
+  gap: var(--s-3);
+  width: 100%;
+  min-height: var(--row-min);
+  margin: 0;
+  padding: var(--s-3) var(--s-4);
+  border: 0;
+  border-radius: var(--r-md);
+  background: var(--surface-2);
+  color: var(--text-1);
+  font: var(--t-body);
+  text-align: left;
+  white-space: normal;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.exercise-block__folded:active {
+  background: var(--surface-3);
+}
+
+.exercise-block__folded:focus-visible {
+  outline: 2px solid var(--blue-500);
+}
+
+.exercise-block__tick {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: var(--success);
+  color: var(--bg);
+}
+
+.exercise-block__folded-text {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  align-items: flex-start;
+  min-width: 0;
+}
+
+.exercise-block__folded-name {
+  font: var(--t-headline);
+  overflow-wrap: anywhere;
+}
+
+.exercise-block__count {
+  flex-shrink: 0;
+  color: var(--text-2);
+  font: var(--t-subhead);
+  font-variant-numeric: tabular-nums;
+}
+
+/* The set table: Set, Previous, lb, Reps, RIR, tick. Every row repeats the
+   same columns, so they line up. It reaches 8px past the text on both sides,
+   which leaves room for the green background of a finished row. */
+.set-table {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-1);
+  margin: var(--s-3) calc(-1 * var(--s-2)) var(--s-2);
+}
+
+.set-table__row {
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr) 72px 56px 48px 44px;
+  align-items: center;
+  gap: 6px;
+  min-height: 48px;
+  padding: 2px var(--s-2);
+  border-radius: var(--r-sm);
+  color: var(--text-1);
+  font: var(--t-body);
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+
+.set-table__row.set-table__head {
+  min-height: 0;
+  color: var(--text-2);
+  font: var(--t-caption);
+  text-align: center;
+}
+
+.set-table__head > :nth-child(2) {
+  text-align: left;
+}
+
+.set-table__head .icon {
+  justify-self: center;
+}
+
+.set-table__row--done {
+  background: color-mix(in srgb, var(--success) 16%, transparent);
+}
+
+.set-table__number {
+  color: var(--text-2);
+}
+
+.set-table__previous {
+  overflow: hidden;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text-2);
+  font: var(--t-subhead);
+  font-variant-numeric: tabular-nums;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.set-table__previous--button {
+  min-height: var(--row-min);
+  border-radius: var(--r-sm);
+  color: var(--blue-500);
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.set-table__previous--button:active {
+  opacity: 0.7;
+}
+
+.set-table__previous--button:focus-visible {
+  outline: 2px solid var(--blue-500);
+}
+
+.set-table__value {
+  font-weight: 600;
+}
+
+.set-table__note {
+  padding: var(--s-1) var(--s-2) var(--s-1) 42px;
+  color: var(--text-2);
+  font: var(--t-footnote);
+}
+
+.set-table__note--error {
+  color: var(--danger);
+}
+
+/* Small phones: narrower columns, so Previous keeps some room. */
+@media (max-width: 374px) {
+  .set-table__row {
+    grid-template-columns: 20px minmax(0, 1fr) 60px 44px 44px 44px;
+    gap: var(--s-1);
+    padding: 2px var(--s-1);
+  }
+
+  .set-table__previous {
+    font: var(--t-caption);
+    font-variant-numeric: tabular-nums;
+  }
+}

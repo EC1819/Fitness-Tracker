@@ -20,12 +20,20 @@ export function timeAndPlace(day) {
     return joinParts(day.startTime && formatTime(day.startTime), day.location);
 }
 
+// range(8, 12) -> "8–12", range(5, 5) -> "5"
+function range(min, max) {
+    return min === max ? `${min}` : `${min}–${max}`;
+}
+
 // "3 × 8–12 · 135 lb". The weight is left out when the plan has none.
 export function exerciseTarget(exercise) {
-    const reps =
-        exercise.repMin === exercise.repMax
-            ? exercise.repMin
-            : `${exercise.repMin}–${exercise.repMax}`;
     const weight = exercise.startWeightLbs === null ? null : `${exercise.startWeightLbs} lb`;
-    return joinParts(`${exercise.sets} × ${reps}`, weight);
+    return joinParts(`${exercise.sets} × ${range(exercise.repMin, exercise.repMax)}`, weight);
+}
+
+// "3 × 8–12 · leave 1–2 reps"
+export function effortTarget(target) {
+    const { sets, repMin, repMax, rirMin, rirMax } = target;
+    const unit = rirMax === 1 ? "rep" : "reps";
+    return joinParts(`${sets} × ${range(repMin, repMax)}`, `leave ${range(rirMin, rirMax)} ${unit}`);
 }

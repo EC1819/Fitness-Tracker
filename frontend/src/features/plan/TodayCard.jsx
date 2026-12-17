@@ -39,7 +39,15 @@ function PlannedExercises({ exercises }) {
 
 // program is the useApi result for /api/program/today. Its data is null when
 // nothing is planned (the backend answers 404), which counts as a rest day.
-export default function TodayCard({ program, onStartWorkout }) {
+// hasDraft: a workout is in progress, maybe from an earlier day, so the button
+// to get back to it shows on every kind of day.
+export default function TodayCard({ program, hasDraft, onStartWorkout, onResumeWorkout }) {
+    const resumeButton = hasDraft && (
+        <Button size="large" block onClick={onResumeWorkout}>
+            Resume workout
+        </Button>
+    );
+
     if (program.status === "error") {
         return (
             <ListGroup>
@@ -67,6 +75,7 @@ export default function TodayCard({ program, onStartWorkout }) {
                     <h2 className="today-card__name">Rest day</h2>
                     <p className="today-card__meta">No training planned today.</p>
                 </div>
+                {resumeButton}
             </Card>
         );
     }
@@ -88,8 +97,9 @@ export default function TodayCard({ program, onStartWorkout }) {
                 )}
             </div>
             {isLift && day.exercises.length > 0 && <PlannedExercises exercises={day.exercises} />}
-            {isLift && (
-                <Button size="large" block onClick={onStartWorkout}>
+            {resumeButton}
+            {isLift && !hasDraft && (
+                <Button size="large" block onClick={() => onStartWorkout(day)}>
                     Start workout
                 </Button>
             )}

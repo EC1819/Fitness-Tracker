@@ -1,0 +1,18 @@
+/* --percent is set by the component. */
+.progress-line {
+  height: 2px;
+  overflow: hidden;
+  background: var(--separator-opaque);
+}
+
+.progress-line--thick {
+  height: 4px;
+  border-radius: var(--r-sm);
+}
+
+.progress-line__fill {
+  width: var(--percent);
+  height: 100%;
+  background: var(--blue-500);
+  transition: width var(--dur-base) var(--ease-standard);
+}

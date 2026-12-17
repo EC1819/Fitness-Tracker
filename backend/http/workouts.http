@@ -54,6 +54,51 @@ Content-Type: application/json
   ]
 }
 
+### Get the plan, to find a real programDayId (the "id" of a day)
+GET http://localhost:8080/api/program
+Authorization: Bearer {{token}}
+
+### Create a workout linked to a planned day, with reps in reserve (replace 1 with a real day id)
+# repsLeft is optional per set. The second set leaves it out, so it comes back as null.
+POST http://localhost:8080/api/workouts
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "workoutDate": "2026-11-05",
+  "programDayId": 1,
+  "notes": null,
+  "sets": [
+    { "exerciseName": "Hack squat", "setNumber": 1, "reps": 10, "weightLbs": 135, "repsLeft": 2 },
+    { "exerciseName": "Hack squat", "setNumber": 2, "reps": 9, "weightLbs": 135 }
+  ]
+}
+
+### Validation error: programDayId doesn't exist (400, and nothing is saved)
+POST http://localhost:8080/api/workouts
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "workoutDate": "2026-11-05",
+  "programDayId": 999999,
+  "sets": [
+    { "exerciseName": "Hack squat", "setNumber": 1, "reps": 10, "weightLbs": 135 }
+  ]
+}
+
+### Validation error: negative repsLeft
+POST http://localhost:8080/api/workouts
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "workoutDate": "2026-11-05",
+  "sets": [
+    { "exerciseName": "Hack squat", "setNumber": 1, "reps": 10, "weightLbs": 135, "repsLeft": -1 }
+  ]
+}
+
 ### List all workouts, newest first
 GET http://localhost:8080/api/workouts
 Authorization: Bearer {{token}}

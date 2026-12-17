@@ -4,6 +4,8 @@ import "./NumberField.css";
 // value and onChange use text, like the current forms: "" means empty, and
 // the form turns it into a number when it saves.
 // decimal picks the iPhone keypad with a decimal point; without it, digits only.
+// compact is for table cells: centered, with the label only for screen readers.
+// isInvalid shows the red outline without a message under it.
 export default function NumberField({
     label,
     value,
@@ -11,14 +13,20 @@ export default function NumberField({
     unit,
     decimal = false,
     error,
+    compact = false,
+    isInvalid = false,
     ...rest
 }) {
     const id = useId();
     const errorId = `${id}-error`;
 
+    const classes = ["number-field"];
+    if (error || isInvalid) classes.push("number-field--error");
+    if (compact) classes.push("number-field--compact");
+
     return (
-        <div className={`number-field${error ? " number-field--error" : ""}`}>
-            <label className="number-field__label" htmlFor={id}>
+        <div className={classes.join(" ")}>
+            <label className={compact ? "visually-hidden" : "number-field__label"} htmlFor={id}>
                 {label}
             </label>
             <div className="number-field__box">
@@ -30,7 +38,7 @@ export default function NumberField({
                     autoComplete="off"
                     value={value}
                     onChange={(e) => onChange(e.target.value)}
-                    aria-invalid={error ? true : undefined}
+                    aria-invalid={error || isInvalid ? true : undefined}
                     aria-describedby={error ? errorId : undefined}
                     {...rest}
                 />

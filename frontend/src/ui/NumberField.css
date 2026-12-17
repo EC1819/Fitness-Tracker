@@ -56,6 +56,18 @@
   opacity: 1;
 }
 
+/* Table cells. The placeholder is last time's value, which is information, so
+   it uses the readable grey and not --text-3. */
+.number-field--compact .number-field__input {
+  padding: 0 2px;
+  font-weight: 600;
+  text-align: center;
+}
+
+.number-field--compact .number-field__input::placeholder {
+  color: var(--text-2);
+}
+
 .number-field__unit {
   padding-right: var(--s-3);
   color: var(--text-2);

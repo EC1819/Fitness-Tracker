@@ -1,14 +1,19 @@
 package com.manny.fitness.dto;
 
+import com.manny.fitness.model.ProgramDay;
 import com.manny.fitness.model.Workout;
 
 import java.time.LocalDate;
 import java.util.List;
 
-public record WorkoutResponse(Long id, LocalDate workoutDate, String notes, List<ExerciseSetResponse> sets) {
+// programDayId is null when the workout isn't linked to a planned day, or that day was deleted later.
+public record WorkoutResponse(Long id, LocalDate workoutDate, Long programDayId, String notes,
+                              List<ExerciseSetResponse> sets) {
 
     public static WorkoutResponse from(Workout workout) {
         List<ExerciseSetResponse> setResponses = workout.getSets().stream().map(ExerciseSetResponse::from).toList();
-        return new WorkoutResponse(workout.getId(), workout.getWorkoutDate(), workout.getNotes(), setResponses);
+        ProgramDay day = workout.getProgramDay();
+        return new WorkoutResponse(workout.getId(), workout.getWorkoutDate(), day == null ? null : day.getId(),
+                workout.getNotes(), setResponses);
     }
 }

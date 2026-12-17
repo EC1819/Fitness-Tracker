@@ -1,7 +1,7 @@
 # API contract: what the frontend calls today
 
 This is the "must keep working" checklist for the redesign. It lists every API call in `frontend/src`
-(15 calls, 14 different method + path pairs). After a screen is rebuilt, check that its calls below still send the same
+(19 calls, 15 different method + path pairs). After a screen is rebuilt, check that its calls below still send the same
 method, path and body, and still handle the same statuses.
 
 To find the calls again: search `frontend/src` for `apiFetch(` and `useApi(`. `useApi` (`hooks/useApi.js`) is a hook
@@ -35,8 +35,12 @@ These live in `frontend/src/api.js`, which the redesign does not change.
 | 11 | `POST` | `/api/measurements` | yes | `components/MeasurementForm.jsx` | Body (add popup) |
 | 12 | `GET` | `/api/metrics` | none | `screens/BodyScreen.jsx` | Body |
 | 13 | `GET` | `/api/workouts` | none | `screens/WorkoutsScreen.jsx` | Training |
-| 14 | `POST` | `/api/workouts` | yes | `components/WorkoutForm.jsx` | Training (add popup), Today ("Start workout") |
+| 14 | `POST` | `/api/workouts` | yes | `components/WorkoutForm.jsx` | Training (add popup) |
 | 15 | `DELETE` | `/api/workouts/{id}` | none | `components/WorkoutCard.jsx` | Training |
+| 16 | `GET` | `/api/workouts` | none | `features/workout/WorkoutLogger.jsx`, `saveWorkout.js` | Active workout |
+| 17 | `GET` | `/api/exercises/best-sets` | none | `features/workout/WorkoutLogger.jsx` | Active workout |
+| 18 | `GET` | `/api/program` | none | `features/workout/WorkoutLogger.jsx` | Active workout |
+| 19 | `POST` | `/api/workouts` | yes | `features/workout/saveWorkout.js` | Active workout |
 
 ## Details
 
@@ -80,7 +84,8 @@ stands alone: if one fails, only its own sections show an error with Retry.
 - [ ] **6. `GET /api/check-ins/weekly?weekStart=2027-01-04`** uses `lifts`, `sets` and `climbing` from the report.
   - `weekStart` must be a Monday. The report calls every unfinished lift `missed`, also future ones, so the week strip
     compares the date with today. Two workouts linked to one day give two rows, so days are counted, not rows.
-  - Runs again after a workout is saved from Today.
+  - All of Today's calls run again after the active workout is saved. A lift counts as done when a workout was saved with
+    its `programDayId`.
 - [ ] **7. `GET /api/climb-sessions?from=2027-01-04&to=2027-01-10`** uses only `sessionDate`.
 - [ ] **8. `GET /api/program`** returns a list of days, shaped like call 5. Rest days are left out of "Coming up". The
   week strip uses it to know which days have a climb planned.
@@ -113,8 +118,9 @@ Response: `measurementDate`, `bodyFatPercentage`, `ffmi`.
 
 ### Workouts
 
-Response: a list of `id`, `workoutDate`, `notes` and `sets`. Each set has `id`, `exerciseName`, `setNumber`, `reps`,
-`weightLbs`.
+Response: a list, newest first, of `id`, `workoutDate`, `programDayId`, `notes` and `sets`. Each set has `id`,
+`exerciseName`, `setNumber`, `reps`, `weightLbs`, `repsLeft`. `programDayId` and `repsLeft` are `null` when they were left
+out.
 
 - [ ] **13. `GET /api/workouts`** shows the full list. `[]` shows the empty message.
 - [ ] **14. `POST /api/workouts`**
@@ -134,20 +140,51 @@ Response: a list of `id`, `workoutDate`, `notes` and `sets`. Each set has `id`, 
   - The form has one row per exercise with a number of sets. `rowsToSets` turns it into **one object per set**.
     `setNumber` starts at 1 for each exercise and keeps counting if the same exercise is in two rows.
   - `weightLbs` `0` means bodyweight.
-  - 201 closes the popup, then the screen reloads: call 13 on Training, call 6 on Today.
+  - This form doesn't send the optional `programDayId` and `repsLeft`.
+  - 201 closes the popup, then call 13 runs again.
   - 400 keeps the popup open and shows the field errors under the form.
 - [ ] **15. `DELETE /api/workouts/{id}`** asks for confirmation first and has no body.
   - 204 runs call 13 again. Any other status shows an error on that card.
 
+### Active workout
+
+Everything you log is kept in `localStorage` (key `ft_workout_draft`) until call 19 succeeds. If calls 16 to 18 fail,
+logging still works.
+
+- [ ] **16. `GET /api/workouts`** gives the "Previous" column, the grey suggestions, the exercise names and the PR check.
+  - It also runs before call 19 when an earlier try may have reached the server. If the workout is already there, it
+    isn't sent again.
+- [ ] **17. `GET /api/exercises/best-sets`** is for the PR check. It returns the heaviest set, which isn't always the best
+  estimated 1RM, so the PR check also uses call 16.
+- [ ] **18. `GET /api/program`** adds the planned exercise names to "Add exercise".
+- [ ] **19. `POST /api/workouts`**
+
+  ```json
+  {
+    "workoutDate": "2027-01-07",
+    "programDayId": 4,
+    "notes": null,
+    "sets": [
+      {"exerciseName": "Hack squat", "setNumber": 1, "reps": 12, "weightLbs": 135, "repsLeft": 1},
+      {"exerciseName": "Hack squat", "setNumber": 2, "reps": 10, "weightLbs": 135, "repsLeft": null}
+    ]
+  }
+  ```
+
+  - Only completed sets are sent. `workoutDate` is the phone's local date when the workout **started**.
+  - `repsLeft` is reps in reserve, 0 or more, or `null` when left blank.
+  - 201 deletes the draft, shows the summary and reloads the current screen.
+  - 400 with `{"programDayId": "does not exist"}` means the day was deleted from the plan. Retry sends `null` instead.
+  - Any other failure, or no answer within 30 seconds, keeps the draft and shows an error with Retry.
+
 ## Not called yet
 
 Approving and rejecting proposals, editing the plan, change history, saving a check-in, logging or deleting a climb, the
-climbing reports and best sets exist in the backend (`docs/design-v2.md` §6), but no screen uses them yet. Add a row here
+climbing reports exist in the backend (`docs/design-v2.md` §6), but no screen uses them yet. Add a row here
 when one does.
 
 ## Missing from the backend
 
-- `POST /api/workouts` doesn't accept a `programDayId`, so a saved workout is never linked to its planned day. The weekly
-  report then keeps that lift as `missed`.
+- A workout has no duration. It's shown once in the summary and then lost.
 - There is no "weeks on plan" streak.
 - The profile has no name. The avatar's initial comes from the username in the login token.
