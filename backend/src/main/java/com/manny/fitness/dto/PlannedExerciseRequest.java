@@ -27,6 +27,19 @@ public record PlannedExerciseRequest(@NotNull @Positive Integer position,
                 exercise.getStartWeightLbs());
     }
 
+    // Weights are compared by value with compareTo, because BigDecimal.equals says 70.0 and 70.00
+    // differ. Every other field is compared by the record's own equals.
+    boolean isSameExerciseAs(PlannedExerciseRequest other) {
+        boolean sameWeight = startWeightLbs == null || other.startWeightLbs == null
+                ? startWeightLbs == other.startWeightLbs
+                : startWeightLbs.compareTo(other.startWeightLbs) == 0;
+        return sameWeight && withoutWeight().equals(other.withoutWeight());
+    }
+
+    private PlannedExerciseRequest withoutWeight() {
+        return new PlannedExerciseRequest(position, exerciseName, sets, repMin, repMax, rirMin, rirMax, null);
+    }
+
     // The checks below compare two fields. A missing value is left to @NotNull above.
     // @JsonIgnore keeps them out of the JSON snapshots.
     @JsonIgnore

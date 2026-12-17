@@ -1,6 +1,6 @@
 # Fitness Tracker v2 – Design Doc
 
-**Build status:** the V2 tables and the program endpoints (§6.1) exist. Anything marked *not built yet* is design only.
+**Build status:** the V2 and V3 tables, the program endpoints (§6.1) and the proposal endpoints (§6.2) exist. Anything marked *not built yet* is design only.
 
 ## 1. Goal
 
@@ -212,6 +212,8 @@ approved or rejected.
 | `change_reason`  | TEXT        | Yes      | Explanation for why the plan should change                |
 | `created_at`     | TIMESTAMPTZ | No       | Date and time the change was proposed (default `now()`)   |
 | `decided_at`     | TIMESTAMPTZ | Yes      | Date and time the change was approved or rejected         |
+| `day_of_week`    | INT         | Yes      | Weekday the change is for, 1–7 (added in V3)              |
+| `version`        | BIGINT      | No       | Update counter for `@Version` (added in V3, default 0)    |
 
 **Why these columns are nullable:**
 
@@ -220,6 +222,8 @@ approved or rejected.
 - `previous_plan`: a newly created program day has no previous plan.
 - `change_reason`: a reason is optional.
 - `decided_at`: stays `NULL` while the change is still waiting for a decision.
+- `day_of_week`: `NULL` only on rows from before V3 whose day had been deleted. A proposal for a new day has no
+  `program_day_id` yet, so this is how approval knows which day to create.
 
 **Keys and constraints:**
 
@@ -229,8 +233,8 @@ approved or rejected.
 - `previous_plan` and `new_plan` each store a snapshot of one whole day as a JSON object, in the shape of the `PUT` body
   (§6.1). `previous_plan` is SQL `NULL` when the day did not exist before.
 
-Today only my own edits write rows: `status = 'APPROVED'`, `proposed_by = 'ME'`, `decided_at` filled in and
-`change_reason` empty. Proposals from Claude are *not built yet*.
+My own edits (`PUT`) write rows with `status = 'APPROVED'`, `proposed_by = 'ME'`, `decided_at` filled in and
+`change_reason` empty. Proposals (§6.2) start as `PROPOSED` and are updated in place when decided.
 
 This table allows me to see how my workout program changes over time. It also allows me to understand why Claude
 recommended certain adjustments.
@@ -377,6 +381,10 @@ Method + URL for each feature; which tools Claude gets.
 | `GET`          | `/api/program/today?date=...`    | Retrieve that date's session and exercises                | Built         |
 | `PUT`          | `/api/program/days/{dayOfWeek}`  | Create or replace one day's plan (records a change)       | Built         |
 | `GET`          | `/api/program/changes`           | Retrieve change history, newest first                     | Built         |
+| `POST`         | `/api/program/proposals`         | Propose a plan for one day                                | Built         |
+| `GET`          | `/api/program/proposals?status=` | List proposals by status, newest first                    | Built         |
+| `POST`         | `/api/program/proposals/{id}/approve` | Apply a proposal                                     | Built         |
+| `POST`         | `/api/program/proposals/{id}/reject`  | Turn a proposal down                                 | Built         |
 | `GET` / `POST` | `/api/climb-sessions`            | List sessions / log a session with its climbs             | Not built yet |
 | `DELETE`       | `/api/climb-sessions/{id}`       | Delete a session                                          | Not built yet |
 | `GET`          | `/api/climbs/pyramid`            | Retrieve climbs per grade (Query 3)                       | Not built yet |
@@ -435,8 +443,8 @@ linked to it stay linked. The exercises are replaced, so they get new ids.
 request's exercise fields. `GET /api/program` sorts days by `dayOfWeek` and returns `[]` when nothing is planned.
 
 **Change response** (`GET /api/program/changes`, newest first): `id`, `programDayId`, `dayOfWeek`, `status`,
-`proposedBy`, `previousPlan`, `newPlan`, `changeReason`, `createdAt`, `decidedAt`. `programDayId` and `dayOfWeek` are
-`null` if the day was later deleted. The two timestamps are UTC.
+`proposedBy`, `previousPlan`, `newPlan`, `changeReason`, `createdAt`, `decidedAt`. `programDayId` is `null` if the
+day was later deleted or does not exist yet. The two timestamps are UTC. The list includes proposals of every status.
 
 **Snapshot structure:** `previousPlan` and `newPlan` have the fields of the `PUT` body above, with no ids and no
 `dayOfWeek`, and `startTime` written as `HH:mm:ss`. `JSONB` does not keep the order of keys. `newPlan` lists the
@@ -462,6 +470,61 @@ saved.
 
 **Known gaps:** unknown fields are ignored, so a misspelled optional field is saved as empty. A decimal in a whole-number
 field is cut off (`2.5` sets is saved as `2`), and a number for `sessionType` is read by its position (`0` is `LIFT`).
+
+### 6.2 Proposal API
+
+**`POST /api/program/proposals`** returns **201** with a change response. The program is not changed.
+
+```json
+{
+  "dayOfWeek": 4,
+  "proposedBy": "CLAUDE",
+  "reason": "Hit 12 reps on both lifts",
+  "plan": { "sessionType": "REST", "name": "Deload", "exercises": [] }
+}
+```
+
+`dayOfWeek` (1–7), `proposedBy` (`ME` or `CLAUDE`) and `plan` are required; `reason` is optional. `plan` follows the
+`PUT` rules in §6.1, and its error names start with `plan.`, for example `plan.exercises[0].repRangeValid`.
+
+**`GET /api/program/proposals?status=PROPOSED`** lists change responses, newest first. `status` defaults to `PROPOSED`.
+`APPROVED` also includes my own `PUT` edits, because they are approved changes.
+
+**`POST /api/program/proposals/{id}/approve`** returns **200** with the day response. **`.../reject`** returns **200**
+with the change response.
+
+| Status | When                                                                       |
+|--------|----------------------------------------------------------------------------|
+| 404    | No proposal with that id (empty body)                                      |
+| 409    | Already approved or rejected                                               |
+| 409    | Approve only: the day is no longer what `previous_plan` says               |
+| 409    | Another request changed the same rows at the same instant                  |
+
+A 409 body is `{"error": "<message>"}`.
+
+**Stale check:** `previous_plan` and the current day are both read into objects and compared. Key order, spacing and
+number format (`70` and `70.00`) do not matter. A `null` `previous_plan` means the day must still not exist.
+
+**Approval transaction:** `approve` is one database transaction. It loads the proposal, runs the checks above, marks
+the proposal `APPROVED` with `decided_at` and sends that update, then writes the plan with the same code `PUT` uses.
+`PUT` adds a history row of its own, but approval does not: the proposal row is the record, updated in place. If any step
+or the commit fails, the day, its exercises and the proposal all go back to how they were. `reject` is also one
+transaction. It changes only the proposal row.
+
+**Optimistic concurrency:** nothing is locked while a proposal waits. Two checks catch a clash instead. The stale check
+above catches a day that changed after the proposal was made. The `version` column catches two requests deciding the
+same proposal at the same instant: the second one fails and gets 409. A request that tries to decide a proposal that is
+no longer `PROPOSED` also gets 409.
+
+**JSONB snapshots:** `previous_plan` and `new_plan` are stored as JSON objects, not as text. PostgreSQL does not keep the
+order of keys or the number format (a saved `70.00` may read back as `70.0`), which is why the stale check compares
+parsed plans and not JSON text. `previous_plan` is SQL `NULL`, not JSON `null`, when the day did not exist.
+The two snapshots are written once and never updated (`updatable = false`), so only `status`, `decided_at`,
+the day link and `version` ever change on a row.
+
+**Known gaps:** `@Version` protects one proposal. Two *different* changes to the same weekday sent at the same instant are
+not fully protected. The second one is rolled back, but if both create a day that does not exist yet it can come back
+as a 500 instead of a 409 (not tested). I accept this for a single user.
 
 ### Claude Connector Tools (not built yet)
 
@@ -511,7 +574,7 @@ understand why Claude is recommending them before they affect my training.
 Every proposal is recorded in the `plan_changes` table, whether I approve it or not, so I can review previous versions
 of my workout plan and what was suggested.
 
-**Approval workflow** (*not built yet*):
+**Approval workflow** (built, see §6.2):
 
 1. Claude submits a change. A `plan_changes` row is saved with `status = 'PROPOSED'`, `proposed_by = 'CLAUDE'`, the
    old and new snapshots, and the reason. The active program is not changed.
@@ -520,8 +583,7 @@ of my workout plan and what was suggested.
 3. If I reject it, the backend sets `status = 'REJECTED'` and fills in `decided_at`. The program stays as it was.
 
 The database only limits `status` to those three values and defaults it to `PROPOSED`. It does not enforce the steps
-above (for example, it does not require `decided_at` to be filled in), so the backend has to. The endpoints for
-approving and rejecting a proposal still need to be designed.
+above (for example, it does not require `decided_at` to be filled in), so the backend does.
 
 ### 3. How Will Easing-In Weeks Be Handled?
 

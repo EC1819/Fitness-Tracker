@@ -1,0 +1,488 @@
+### Extra proposal checks that proposals.http does not cover: other weekdays, a day that does not exist yet,
+### weights of 70 and 62.5 read back from the database, listing by status, and a request with no token.
+### Run auth.http first (it saves {{token}}).
+###
+### Use a TEST database with no Thursday, Saturday or Sunday plan, never your real one:
+###     CREATE DATABASE fitness_test OWNER fitness_app;
+### then start the backend with DB_URL=jdbc:postgresql://localhost:5432/fitness_test
+### It never touches Monday, so it can run before or after proposals.http, but only once.
+
+### 1. Set up Thursday with weights 70 and 62.5
+PUT http://localhost:8080/api/program/days/4
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "sessionType": "LIFT",
+  "name": "Lift 2: pull",
+  "location": "Marino",
+  "startTime": "17:15",
+  "exercises": [
+    {"position": 1, "exerciseName": "Incline press", "sets": 3, "repMin": 8, "repMax": 12, "rirMin": 1, "rirMax": 2, "startWeightLbs": 70},
+    {"position": 2, "exerciseName": "Cable row", "sets": 3, "repMin": 8, "repMax": 12, "rirMin": 1, "rirMax": 2, "startWeightLbs": 62.5}
+  ]
+}
+
+> {%
+    client.test("status is 201", function () {
+        client.assert(response.status === 201, "got " + response.status);
+    });
+%}
+
+### 2. Propose heavier weights for Thursday (will be approved)
+POST http://localhost:8080/api/program/proposals
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "dayOfWeek": 4,
+  "proposedBy": "CLAUDE",
+  "reason": "Hit 12 reps on both lifts last week",
+  "plan": {
+    "sessionType": "LIFT",
+    "name": "Lift 2: pull",
+    "location": "Marino",
+    "startTime": "17:15",
+    "exercises": [
+      {"position": 1, "exerciseName": "Incline press", "sets": 3, "repMin": 8, "repMax": 12, "rirMin": 1, "rirMax": 2, "startWeightLbs": 75},
+      {"position": 2, "exerciseName": "Cable row", "sets": 3, "repMin": 8, "repMax": 12, "rirMin": 1, "rirMax": 2, "startWeightLbs": 67.5}
+    ]
+  }
+}
+
+> {%
+    client.test("status is 201", function () {
+        client.assert(response.status === 201, "got " + response.status);
+    });
+    client.test("waiting for a decision, with the old plan saved", function () {
+        client.assert(response.body.status === "PROPOSED", "wrong status");
+        client.assert(response.body.decidedAt === null, "decidedAt should be empty");
+        client.assert(response.body.dayOfWeek === 4, "wrong day");
+        client.assert(response.body.previousPlan.exercises[0].startWeightLbs === 70, "wrong previous weight");
+        client.assert(response.body.newPlan.exercises[0].startWeightLbs === 75, "wrong new weight");
+    });
+    client.global.set("approveId", String(response.body.id));
+%}
+
+### 3. A second proposal based on the same Thursday (will go stale)
+POST http://localhost:8080/api/program/proposals
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "dayOfWeek": 4,
+  "proposedBy": "ME",
+  "plan": {"sessionType": "REST", "name": "Deload", "exercises": []}
+}
+
+> {%
+    client.test("status is 201", function () {
+        client.assert(response.status === 201, "got " + response.status);
+    });
+    client.global.set("staleId", String(response.body.id));
+%}
+
+### 4. A third proposal (will be rejected)
+POST http://localhost:8080/api/program/proposals
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "dayOfWeek": 4,
+  "proposedBy": "CLAUDE",
+  "plan": {"sessionType": "CLIMB", "name": "Climb instead", "exercises": []}
+}
+
+> {%
+    client.test("status is 201", function () {
+        client.assert(response.status === 201, "got " + response.status);
+    });
+    client.global.set("rejectId", String(response.body.id));
+%}
+
+### 5. Invalid: repMax below repMin
+POST http://localhost:8080/api/program/proposals
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "dayOfWeek": 4,
+  "proposedBy": "CLAUDE",
+  "plan": {"sessionType": "LIFT", "name": "Broken", "exercises": [
+    {"position": 1, "exerciseName": "Squat", "sets": 3, "repMin": 10, "repMax": 6, "rirMin": 1, "rirMax": 2}
+  ]}
+}
+
+> {%
+    client.test("status is 400", function () {
+        client.assert(response.status === 400, "got " + response.status);
+    });
+    client.test("the error names the rep range", function () {
+        client.assert(response.body["plan.exercises[0].repRangeValid"] !== undefined, "no rep range error");
+    });
+%}
+
+### 6. Invalid: two exercises share a position
+POST http://localhost:8080/api/program/proposals
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "dayOfWeek": 4,
+  "proposedBy": "CLAUDE",
+  "plan": {"sessionType": "LIFT", "name": "Broken", "exercises": [
+    {"position": 1, "exerciseName": "Squat", "sets": 3, "repMin": 5, "repMax": 8, "rirMin": 1, "rirMax": 2},
+    {"position": 1, "exerciseName": "Lunge", "sets": 3, "repMin": 5, "repMax": 8, "rirMin": 1, "rirMax": 2}
+  ]}
+}
+
+> {%
+    client.test("status is 400", function () {
+        client.assert(response.status === 400, "got " + response.status);
+    });
+    client.test("the error names the positions", function () {
+        client.assert(response.body["plan.positionsUnique"] !== undefined, "no positions error");
+    });
+%}
+
+### 7. Invalid: weekday 8, and nobody named as the proposer
+POST http://localhost:8080/api/program/proposals
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "dayOfWeek": 8,
+  "plan": {"sessionType": "REST", "name": "Rest", "exercises": []}
+}
+
+> {%
+    client.test("status is 400", function () {
+        client.assert(response.status === 400, "got " + response.status);
+    });
+    client.test("both fields are named", function () {
+        client.assert(response.body.dayOfWeek !== undefined, "no dayOfWeek error");
+        client.assert(response.body.proposedBy !== undefined, "no proposedBy error");
+    });
+%}
+
+### 8. Invalid: no plan at all
+POST http://localhost:8080/api/program/proposals
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{"dayOfWeek": 4, "proposedBy": "ME"}
+
+> {%
+    client.test("status is 400", function () {
+        client.assert(response.status === 400, "got " + response.status);
+    });
+    client.test("the plan is named", function () {
+        client.assert(response.body.plan !== undefined, "no plan error");
+    });
+%}
+
+### 9. List open proposals (PROPOSED is the default), newest first
+GET http://localhost:8080/api/program/proposals
+Authorization: Bearer {{token}}
+
+> {%
+    client.test("status is 200", function () {
+        client.assert(response.status === 200, "got " + response.status);
+    });
+    client.test("the three valid proposals, newest first", function () {
+        const ids = response.body.map(p => String(p.id));
+        const expected = [client.global.get("rejectId"), client.global.get("staleId"), client.global.get("approveId")];
+        client.assert(ids.slice(0, 3).join(",") === expected.join(","), "got " + ids.join(","));
+        client.assert(response.body.every(p => p.status === "PROPOSED"), "a decided proposal is listed");
+    });
+%}
+
+### 10. Proposing changed nothing on Thursday
+GET http://localhost:8080/api/program
+Authorization: Bearer {{token}}
+
+> {%
+    client.test("Thursday is unchanged", function () {
+        const thursday = response.body.find(d => d.dayOfWeek === 4);
+        client.assert(thursday.name === "Lift 2: pull", "name changed");
+        client.assert(thursday.exercises[0].startWeightLbs === 70, "weight changed");
+    });
+%}
+
+### 11. Reject the third proposal
+POST http://localhost:8080/api/program/proposals/{{rejectId}}/reject
+Authorization: Bearer {{token}}
+
+> {%
+    client.test("status is 200", function () {
+        client.assert(response.status === 200, "got " + response.status);
+    });
+    client.test("rejected and dated", function () {
+        client.assert(response.body.status === "REJECTED", "wrong status");
+        client.assert(response.body.decidedAt !== null, "decidedAt is empty");
+    });
+%}
+
+### 12. Reject it again
+POST http://localhost:8080/api/program/proposals/{{rejectId}}/reject
+Authorization: Bearer {{token}}
+
+> {%
+    client.test("status is 409 with a message", function () {
+        client.assert(response.status === 409, "got " + response.status);
+        client.assert(response.body.error === "This proposal was already rejected.", "got " + response.body.error);
+    });
+%}
+
+### 13. Approve a rejected proposal
+POST http://localhost:8080/api/program/proposals/{{rejectId}}/approve
+Authorization: Bearer {{token}}
+
+> {%
+    client.test("status is 409", function () {
+        client.assert(response.status === 409, "got " + response.status);
+    });
+%}
+
+### 14. Count the history rows before approving
+GET http://localhost:8080/api/program/changes
+Authorization: Bearer {{token}}
+
+> {%
+    client.global.set("rowsBeforeApprove", String(response.body.length));
+%}
+
+### 15. Approve the first proposal. The saved 70 and 62.5 must not look stale.
+POST http://localhost:8080/api/program/proposals/{{approveId}}/approve
+Authorization: Bearer {{token}}
+
+> {%
+    client.test("status is 200", function () {
+        client.assert(response.status === 200, "got " + response.status);
+    });
+    client.test("returns Thursday with the new weights", function () {
+        client.assert(response.body.dayOfWeek === 4, "wrong day");
+        client.assert(response.body.exercises[0].startWeightLbs === 75, "wrong first weight");
+        client.assert(response.body.exercises[1].startWeightLbs === 67.5, "wrong second weight");
+    });
+%}
+
+### 16. Approving did not add a second history row
+GET http://localhost:8080/api/program/changes
+Authorization: Bearer {{token}}
+
+> {%
+    client.test("same number of rows", function () {
+        client.assert(String(response.body.length) === client.global.get("rowsBeforeApprove"), "a row was added");
+    });
+    client.test("the proposal row itself is now APPROVED", function () {
+        const row = response.body.find(c => String(c.id) === client.global.get("approveId"));
+        client.assert(row.status === "APPROVED" && row.decidedAt !== null, "not marked approved");
+    });
+%}
+
+### 17. Approve it again
+POST http://localhost:8080/api/program/proposals/{{approveId}}/approve
+Authorization: Bearer {{token}}
+
+> {%
+    client.test("status is 409 with a message", function () {
+        client.assert(response.status === 409, "got " + response.status);
+        client.assert(response.body.error === "This proposal was already approved.", "got " + response.body.error);
+    });
+%}
+
+### 18. Reject an approved proposal
+POST http://localhost:8080/api/program/proposals/{{approveId}}/reject
+Authorization: Bearer {{token}}
+
+> {%
+    client.test("status is 409", function () {
+        client.assert(response.status === 409, "got " + response.status);
+    });
+%}
+
+### 19. Approve the stale proposal: Thursday changed after it was made
+POST http://localhost:8080/api/program/proposals/{{staleId}}/approve
+Authorization: Bearer {{token}}
+
+> {%
+    client.test("status is 409 with a message", function () {
+        client.assert(response.status === 409, "got " + response.status);
+        client.assert(response.body.error.indexOf("changed after the proposal") >= 0, "got " + response.body.error);
+    });
+%}
+
+### 20. The stale proposal changed nothing
+GET http://localhost:8080/api/program
+Authorization: Bearer {{token}}
+
+> {%
+    client.test("Thursday still has the approved plan", function () {
+        const thursday = response.body.find(d => d.dayOfWeek === 4);
+        client.assert(thursday.name === "Lift 2: pull", "name changed");
+        client.assert(thursday.exercises[0].startWeightLbs === 75, "weight changed");
+    });
+%}
+
+### 21. The stale proposal is still waiting
+GET http://localhost:8080/api/program/proposals?status=PROPOSED
+Authorization: Bearer {{token}}
+
+> {%
+    client.test("still PROPOSED", function () {
+        client.assert(response.body.some(p => String(p.id) === client.global.get("staleId")), "missing");
+    });
+%}
+
+### 22. List approved proposals
+GET http://localhost:8080/api/program/proposals?status=APPROVED
+Authorization: Bearer {{token}}
+
+> {%
+    client.test("contains the approved one only of the three", function () {
+        const ids = response.body.map(p => String(p.id));
+        client.assert(ids.includes(client.global.get("approveId")), "approved one missing");
+        client.assert(!ids.includes(client.global.get("staleId")), "stale one listed");
+        client.assert(!ids.includes(client.global.get("rejectId")), "rejected one listed");
+    });
+%}
+
+### 23. List rejected proposals
+GET http://localhost:8080/api/program/proposals?status=REJECTED
+Authorization: Bearer {{token}}
+
+> {%
+    client.test("contains the rejected one", function () {
+        client.assert(response.body.some(p => String(p.id) === client.global.get("rejectId")), "missing");
+    });
+%}
+
+### 24. Unknown status
+GET http://localhost:8080/api/program/proposals?status=BANANA
+Authorization: Bearer {{token}}
+
+> {%
+    client.test("status is 400", function () {
+        client.assert(response.status === 400, "got " + response.status);
+    });
+%}
+
+### ---- A day that does not exist yet ----
+
+### 25. Propose a plan for Saturday, which has none
+POST http://localhost:8080/api/program/proposals
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "dayOfWeek": 6,
+  "proposedBy": "CLAUDE",
+  "plan": {"sessionType": "CLIMB", "name": "Saturday climb", "location": "Brookline", "exercises": []}
+}
+
+> {%
+    client.test("status is 201", function () {
+        client.assert(response.status === 201, "got " + response.status);
+    });
+    client.test("no previous plan and no day yet", function () {
+        client.assert(response.body.previousPlan === null, "previousPlan should be null");
+        client.assert(response.body.programDayId === null, "programDayId should be null");
+        client.assert(response.body.dayOfWeek === 6, "wrong day");
+    });
+    client.global.set("newDayId", String(response.body.id));
+%}
+
+### 26. Approving it creates Saturday
+POST http://localhost:8080/api/program/proposals/{{newDayId}}/approve
+Authorization: Bearer {{token}}
+
+> {%
+    client.test("status is 200", function () {
+        client.assert(response.status === 200, "got " + response.status);
+    });
+    client.test("Saturday now exists", function () {
+        client.assert(response.body.dayOfWeek === 6 && response.body.name === "Saturday climb", "wrong day");
+    });
+    client.global.set("saturdayId", String(response.body.id));
+%}
+
+### 27. The approved row now points at Saturday
+GET http://localhost:8080/api/program/proposals?status=APPROVED
+Authorization: Bearer {{token}}
+
+> {%
+    client.test("programDayId is filled in", function () {
+        const row = response.body.find(p => String(p.id) === client.global.get("newDayId"));
+        client.assert(String(row.programDayId) === client.global.get("saturdayId"), "not linked");
+    });
+%}
+
+### 28. Propose a plan for Sunday, which has none
+POST http://localhost:8080/api/program/proposals
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "dayOfWeek": 7,
+  "proposedBy": "CLAUDE",
+  "plan": {"sessionType": "CLIMB", "name": "Sunday climb", "exercises": []}
+}
+
+> {%
+    client.global.set("sundayId", String(response.body.id));
+%}
+
+### 29. Create Sunday by hand before deciding
+PUT http://localhost:8080/api/program/days/7
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{"sessionType": "REST", "name": "Rest", "exercises": []}
+
+> {%
+    client.test("status is 201", function () {
+        client.assert(response.status === 201, "got " + response.status);
+    });
+%}
+
+### 30. The Sunday proposal is now stale
+POST http://localhost:8080/api/program/proposals/{{sundayId}}/approve
+Authorization: Bearer {{token}}
+
+> {%
+    client.test("status is 409", function () {
+        client.assert(response.status === 409, "got " + response.status);
+    });
+%}
+
+### ---- Missing proposals and missing token ----
+
+### 31. Approve a proposal that does not exist
+POST http://localhost:8080/api/program/proposals/999999/approve
+Authorization: Bearer {{token}}
+
+> {%
+    client.test("status is 404", function () {
+        client.assert(response.status === 404, "got " + response.status);
+    });
+%}
+
+### 32. Reject a proposal that does not exist
+POST http://localhost:8080/api/program/proposals/999999/reject
+Authorization: Bearer {{token}}
+
+> {%
+    client.test("status is 404", function () {
+        client.assert(response.status === 404, "got " + response.status);
+    });
+%}
+
+### 33. No token
+GET http://localhost:8080/api/program/proposals
+
+> {%
+    client.test("status is 401", function () {
+        client.assert(response.status === 401, "got " + response.status);
+    });
+%}

@@ -13,10 +13,10 @@ public record PlanChangeResponse(Long id, Long programDayId, Integer dayOfWeek, 
                                  Instant createdAt, Instant decidedAt) {
 
     public static PlanChangeResponse from(PlanChange change) {
-        // The day is null if it was deleted after this change was recorded.
+        // The day is null if it was deleted, or if this proposal would create it.
         ProgramDay day = change.getProgramDay();
         return new PlanChangeResponse(change.getId(), day == null ? null : day.getId(),
-                day == null ? null : day.getDayOfWeek(), change.getStatus(), change.getProposedBy(),
+                change.getDayOfWeek(), change.getStatus(), change.getProposedBy(),
                 change.getPreviousPlan(), change.getNewPlan(), change.getChangeReason(), change.getCreatedAt(),
                 change.getDecidedAt());
     }

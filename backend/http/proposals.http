@@ -1,0 +1,412 @@
+### Proposal workflow tests. Run auth.http first (it saves {{token}}), then run this file top to bottom.
+###
+### THIS FILE CHANGES MONDAY. Approving a proposal rewrites it, and request 11 replaces it by hand.
+### Never run it against your real database. Use a test database:
+###     CREATE DATABASE fitness_test OWNER fitness_app;
+### then start the backend with DB_URL=jdbc:postgresql://localhost:5432/fitness_test
+###
+### Run program.http first, on that same database. It leaves Monday as "Lift 1: legs + push" with
+### Hack squat, Incline press (70 lbs) and Seated leg curl (100 lbs), which request 1 and request 3 expect.
+### This file leaves Monday as "My hand edit", so run it ONCE per database.
+### Other history or pending proposals already in the database are fine: the checks count from request 0.
+### Extra checks (other weekdays, a new day, listing by status) are in proposals-extra.http.
+
+### 0. Starting history count
+GET http://localhost:8080/api/program/changes
+Authorization: Bearer {{token}}
+
+> {%
+    client.test("status is 200", function () {
+        client.assert(response.status === 200, "got " + response.status);
+    });
+    client.global.set("historyCount", String(response.body.length));
+    client.log("Starting history rows: " + response.body.length);
+%}
+
+### 1. Claude proposes adding lateral raises to Monday
+POST http://localhost:8080/api/program/proposals
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "dayOfWeek": 1,
+  "proposedBy": "CLAUDE",
+  "reason": "Side delts are lagging and there is room in the session",
+  "plan": {
+    "sessionType": "LIFT",
+    "name": "Lift 1: legs + push",
+    "location": "Marino",
+    "startTime": "17:15",
+    "exercises": [
+      {"position": 1, "exerciseName": "Hack squat", "sets": 3, "repMin": 6, "repMax": 10, "rirMin": 1, "rirMax": 2, "startWeightLbs": null},
+      {"position": 2, "exerciseName": "Incline press", "sets": 3, "repMin": 8, "repMax": 12, "rirMin": 1, "rirMax": 2, "startWeightLbs": 70},
+      {"position": 3, "exerciseName": "Seated leg curl", "sets": 3, "repMin": 10, "repMax": 15, "rirMin": 0, "rirMax": 1, "startWeightLbs": 100},
+      {"position": 4, "exerciseName": "Lateral raise", "sets": 3, "repMin": 12, "repMax": 20, "rirMin": 0, "rirMax": 1, "startWeightLbs": 12.5}
+    ]
+  }
+}
+
+> {%
+    client.test("status is 201", function () {
+        client.assert(response.status === 201, "got " + response.status);
+    });
+    client.test("a pending proposal from Claude", function () {
+        client.assert(response.body.status === "PROPOSED", "wrong status");
+        client.assert(response.body.proposedBy === "CLAUDE", "wrong author");
+        client.assert(response.body.decidedAt === null, "decidedAt should be empty");
+        client.assert(response.body.dayOfWeek === 1, "wrong day");
+        client.assert(response.body.changeReason !== null, "reason missing");
+    });
+    client.test("it remembers the old plan and holds the new one", function () {
+        client.assert(response.body.previousPlan.exercises.length === 3, "previous plan should have 3 exercises");
+        client.assert(response.body.newPlan.exercises.length === 4, "new plan should have 4 exercises");
+    });
+    client.test("the id is a number", function () {
+        client.assert(Number.isInteger(response.body.id) && response.body.id > 0, "bad id " + response.body.id);
+    });
+    client.global.set("proposalId", String(response.body.id));
+%}
+
+### 2. List proposals (PROPOSED is the default)
+GET http://localhost:8080/api/program/proposals
+Authorization: Bearer {{token}}
+
+> {%
+    client.test("status is 200", function () {
+        client.assert(response.status === 200, "got " + response.status);
+    });
+    client.test("the new proposal is listed", function () {
+        const found = response.body.find(p => String(p.id) === client.global.get("proposalId"));
+        client.assert(found !== undefined, "proposal " + client.global.get("proposalId") + " is missing");
+        client.assert(found.status === "PROPOSED", "wrong status");
+    });
+    client.test("only pending proposals", function () {
+        client.assert(response.body.every(p => p.status === "PROPOSED"), "a decided proposal is listed");
+    });
+%}
+
+### 3. Proposing changed nothing: Monday (2026-12-14) still has three exercises
+GET http://localhost:8080/api/program/today?date=2026-12-14
+Authorization: Bearer {{token}}
+
+> {%
+    client.test("status is 200", function () {
+        client.assert(response.status === 200, "got " + response.status);
+    });
+    client.test("three exercises and no lateral raise", function () {
+        const names = response.body.exercises.map(e => e.exerciseName);
+        client.assert(names.length === 3, "found " + names.length + ": " + names.join(", "));
+        client.assert(!names.includes("Lateral raise"), "Lateral raise is already there");
+    });
+%}
+
+### 4. Approve the proposal
+POST http://localhost:8080/api/program/proposals/{{proposalId}}/approve
+Authorization: Bearer {{token}}
+
+> {%
+    client.test("status is 200", function () {
+        client.assert(response.status === 200, "got " + response.status);
+    });
+    client.test("Monday now has four exercises", function () {
+        client.assert(response.body.dayOfWeek === 1, "not Monday");
+        client.assert(response.body.exercises.map(e => e.exerciseName).join(", ")
+            === "Hack squat, Incline press, Seated leg curl, Lateral raise", "wrong exercises");
+    });
+    client.test("weights are right: 70, 100 and the new 12.5", function () {
+        const weights = response.body.exercises.map(e => e.startWeightLbs);
+        client.assert(weights[0] === null && weights[1] === 70 && weights[2] === 100 && weights[3] === 12.5,
+            "got " + weights.join(", "));
+    });
+%}
+
+### 5. History: the proposal row is APPROVED, and exactly one row was added
+GET http://localhost:8080/api/program/changes
+Authorization: Bearer {{token}}
+
+> {%
+    client.test("status is 200", function () {
+        client.assert(response.status === 200, "got " + response.status);
+    });
+    client.test("the proposal row is APPROVED and dated", function () {
+        const row = response.body.find(c => String(c.id) === client.global.get("proposalId"));
+        client.assert(row !== undefined, "proposal row is missing");
+        client.assert(row.status === "APPROVED", "status is " + row.status);
+        client.assert(row.decidedAt !== null, "decidedAt is empty");
+        client.assert(row.proposedBy === "CLAUDE", "author changed");
+    });
+    client.test("exactly one new row since request 0", function () {
+        client.assert(response.body.length === Number(client.global.get("historyCount")) + 1,
+            "found " + response.body.length + ", started with " + client.global.get("historyCount"));
+    });
+    client.test("no duplicate record of the lateral raise plan", function () {
+        const withLateralRaise = response.body.filter(c => c.newPlan.exercises.some(e => e.exerciseName === "Lateral raise"));
+        client.assert(withLateralRaise.length === 1, "found " + withLateralRaise.length);
+    });
+%}
+
+### 6. Approve the same proposal again
+POST http://localhost:8080/api/program/proposals/{{proposalId}}/approve
+Authorization: Bearer {{token}}
+
+> {%
+    client.test("status is 409 with a JSON message", function () {
+        client.assert(response.status === 409, "got " + response.status);
+        client.assert(response.body.error === "This proposal was already approved.", "got " + JSON.stringify(response.body));
+    });
+%}
+
+### 6b. Still only one new history row
+GET http://localhost:8080/api/program/changes
+Authorization: Bearer {{token}}
+
+> {%
+    client.test("no additional history row", function () {
+        client.assert(response.body.length === Number(client.global.get("historyCount")) + 1,
+            "found " + response.body.length);
+    });
+%}
+
+### 7. Claude proposes removing the leg curl (will be rejected)
+POST http://localhost:8080/api/program/proposals
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "dayOfWeek": 1,
+  "proposedBy": "CLAUDE",
+  "reason": "Hamstrings are recovering badly between sessions",
+  "plan": {
+    "sessionType": "LIFT",
+    "name": "Lift 1: legs + push",
+    "location": "Marino",
+    "startTime": "17:15",
+    "exercises": [
+      {"position": 1, "exerciseName": "Hack squat", "sets": 3, "repMin": 6, "repMax": 10, "rirMin": 1, "rirMax": 2, "startWeightLbs": null},
+      {"position": 2, "exerciseName": "Incline press", "sets": 3, "repMin": 8, "repMax": 12, "rirMin": 1, "rirMax": 2, "startWeightLbs": 70},
+      {"position": 3, "exerciseName": "Lateral raise", "sets": 3, "repMin": 12, "repMax": 20, "rirMin": 0, "rirMax": 1, "startWeightLbs": 12.5}
+    ]
+  }
+}
+
+> {%
+    client.test("status is 201 and PROPOSED", function () {
+        client.assert(response.status === 201, "got " + response.status);
+        client.assert(response.body.status === "PROPOSED", "wrong status");
+    });
+    client.test("it was based on the four-exercise Monday", function () {
+        client.assert(response.body.previousPlan.exercises.length === 4, "previous plan should have 4 exercises");
+    });
+    client.global.set("rejectId", String(response.body.id));
+%}
+
+### 8. Reject it
+POST http://localhost:8080/api/program/proposals/{{rejectId}}/reject
+Authorization: Bearer {{token}}
+
+> {%
+    client.test("status is 200", function () {
+        client.assert(response.status === 200, "got " + response.status);
+    });
+    client.test("REJECTED and dated", function () {
+        client.assert(response.body.status === "REJECTED", "status is " + response.body.status);
+        client.assert(response.body.decidedAt !== null, "decidedAt is empty");
+    });
+%}
+
+### 8b. Approving a rejected proposal
+POST http://localhost:8080/api/program/proposals/{{rejectId}}/approve
+Authorization: Bearer {{token}}
+
+> {%
+    client.test("status is 409 with a JSON message", function () {
+        client.assert(response.status === 409, "got " + response.status);
+        client.assert(response.body.error === "This proposal was already rejected.", "got " + JSON.stringify(response.body));
+    });
+%}
+
+### 9. Rejecting changed nothing: Monday still has four exercises
+GET http://localhost:8080/api/program/today?date=2026-12-14
+Authorization: Bearer {{token}}
+
+> {%
+    client.test("status is 200", function () {
+        client.assert(response.status === 200, "got " + response.status);
+    });
+    client.test("four exercises, leg curl still there", function () {
+        const names = response.body.exercises.map(e => e.exerciseName);
+        client.assert(names.length === 4, "found " + names.length + ": " + names.join(", "));
+        client.assert(names.includes("Seated leg curl"), "leg curl was removed");
+    });
+%}
+
+### 9b. Rejecting added no history row
+GET http://localhost:8080/api/program/changes
+Authorization: Bearer {{token}}
+
+> {%
+    client.test("two new rows in total: the approved proposal and the rejected one", function () {
+        client.assert(response.body.length === Number(client.global.get("historyCount")) + 2,
+            "found " + response.body.length + ", started with " + client.global.get("historyCount"));
+    });
+%}
+
+### ---- Stale proposal: Monday is edited by hand after the proposal was made ----
+
+### 10. Create another proposal (based on the four-exercise Monday)
+POST http://localhost:8080/api/program/proposals
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "dayOfWeek": 1,
+  "proposedBy": "CLAUDE",
+  "reason": "Add face pulls for shoulder health",
+  "plan": {
+    "sessionType": "LIFT",
+    "name": "Lift 1: legs + push",
+    "location": "Marino",
+    "startTime": "17:15",
+    "exercises": [
+      {"position": 1, "exerciseName": "Hack squat", "sets": 3, "repMin": 6, "repMax": 10, "rirMin": 1, "rirMax": 2, "startWeightLbs": null},
+      {"position": 2, "exerciseName": "Incline press", "sets": 3, "repMin": 8, "repMax": 12, "rirMin": 1, "rirMax": 2, "startWeightLbs": 70},
+      {"position": 3, "exerciseName": "Seated leg curl", "sets": 3, "repMin": 10, "repMax": 15, "rirMin": 0, "rirMax": 1, "startWeightLbs": 100},
+      {"position": 4, "exerciseName": "Lateral raise", "sets": 3, "repMin": 12, "repMax": 20, "rirMin": 0, "rirMax": 1, "startWeightLbs": 12.5},
+      {"position": 5, "exerciseName": "Face pull", "sets": 3, "repMin": 15, "repMax": 20, "rirMin": 1, "rirMax": 2, "startWeightLbs": 30}
+    ]
+  }
+}
+
+> {%
+    client.test("status is 201 and PROPOSED", function () {
+        client.assert(response.status === 201, "got " + response.status);
+        client.assert(response.body.status === "PROPOSED", "wrong status");
+    });
+    client.global.set("staleId", String(response.body.id));
+%}
+
+### 11. Edit Monday by hand
+PUT http://localhost:8080/api/program/days/1
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "sessionType": "LIFT",
+  "name": "My hand edit",
+  "location": "Marino",
+  "startTime": "17:15",
+  "exercises": [
+    {"position": 1, "exerciseName": "Back squat", "sets": 4, "repMin": 5, "repMax": 8, "rirMin": 1, "rirMax": 2, "startWeightLbs": 135}
+  ]
+}
+
+> {%
+    client.test("status is 200", function () {
+        client.assert(response.status === 200, "got " + response.status);
+    });
+%}
+
+### 12. Approve the old proposal
+POST http://localhost:8080/api/program/proposals/{{staleId}}/approve
+Authorization: Bearer {{token}}
+
+> {%
+    client.test("status is 409 with a JSON message", function () {
+        client.assert(response.status === 409, "got " + response.status);
+        client.assert(typeof response.body.error === "string" && response.body.error.indexOf("changed after the proposal") >= 0,
+            "got " + JSON.stringify(response.body));
+    });
+%}
+
+### 13. Monday is still the hand edit
+GET http://localhost:8080/api/program/today?date=2026-12-14
+Authorization: Bearer {{token}}
+
+> {%
+    client.test("My hand edit with Back squat only", function () {
+        client.assert(response.body.name === "My hand edit", "name is " + response.body.name);
+        client.assert(response.body.exercises.map(e => e.exerciseName).join(", ") === "Back squat", "wrong exercises");
+    });
+%}
+
+### 13b. The stale proposal is still PROPOSED, and approving it added no row
+GET http://localhost:8080/api/program/changes
+Authorization: Bearer {{token}}
+
+> {%
+    client.test("still PROPOSED and undecided", function () {
+        const row = response.body.find(c => String(c.id) === client.global.get("staleId"));
+        client.assert(row.status === "PROPOSED", "status is " + row.status);
+        client.assert(row.decidedAt === null, "decidedAt is filled in");
+    });
+    client.test("four new rows in total: approved, rejected and stale proposals, plus the hand edit", function () {
+        client.assert(response.body.length === Number(client.global.get("historyCount")) + 4,
+            "found " + response.body.length + ", started with " + client.global.get("historyCount"));
+    });
+%}
+
+### 14. Invalid proposal: repMax below repMin
+POST http://localhost:8080/api/program/proposals
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "dayOfWeek": 1,
+  "proposedBy": "CLAUDE",
+  "plan": {
+    "sessionType": "LIFT",
+    "name": "Broken",
+    "exercises": [
+      {"position": 1, "exerciseName": "Squat", "sets": 3, "repMin": 10, "repMax": 6, "rirMin": 1, "rirMax": 2, "startWeightLbs": null}
+    ]
+  }
+}
+
+> {%
+    client.test("status is 400 and names the rule", function () {
+        client.assert(response.status === 400, "got " + response.status);
+        client.assert(response.body["plan.exercises[0].repRangeValid"] !== undefined, "no rep range error");
+    });
+%}
+
+### 14b. The invalid proposal created no row
+GET http://localhost:8080/api/program/changes
+Authorization: Bearer {{token}}
+
+> {%
+    client.test("still four new rows", function () {
+        client.assert(response.body.length === Number(client.global.get("historyCount")) + 4,
+            "found " + response.body.length);
+    });
+%}
+
+### 15. Approve a proposal that does not exist
+POST http://localhost:8080/api/program/proposals/9999/approve
+Authorization: Bearer {{token}}
+
+> {%
+    client.test("status is 404", function () {
+        client.assert(response.status === 404, "got " + response.status);
+    });
+%}
+
+### Final listing: only pending proposals
+GET http://localhost:8080/api/program/proposals
+Authorization: Bearer {{token}}
+
+> {%
+    client.test("status is 200", function () {
+        client.assert(response.status === 200, "got " + response.status);
+    });
+    client.test("approved and rejected proposals are absent", function () {
+        const ids = response.body.map(p => String(p.id));
+        client.assert(!ids.includes(client.global.get("proposalId")), "the approved proposal is listed");
+        client.assert(!ids.includes(client.global.get("rejectId")), "the rejected proposal is listed");
+        client.assert(response.body.every(p => p.status === "PROPOSED"), "a decided proposal is listed");
+    });
+    client.test("the stale proposal is still pending", function () {
+        const stale = response.body.find(p => String(p.id) === client.global.get("staleId"));
+        client.assert(stale !== undefined, "the stale proposal is missing");
+        client.assert(stale.status === "PROPOSED", "wrong status");
+    });
+%}
