@@ -1,7 +1,8 @@
 # Fitness Tracker v2 – Design Doc
 
-**Build status:** the V2 and V3 tables, the program endpoints (§6.1), the proposal endpoints (§6.2) and the weekly
-check-in report (§5.1, §6.3) exist. Anything marked *not built yet* is design only.
+**Build status:** the V2 and V3 tables, the program endpoints (§6.1), the proposal endpoints (§6.2), the weekly
+check-in report (§5.1, §6.3) and the climbing endpoints and reports (§5.2, §6.5) exist. Anything marked *not built yet*
+is design only.
 
 ## 1. Goal
 
@@ -366,7 +367,7 @@ A day later in the week that has not happened yet also shows as `missed`.
 **Note on `CURRENT_DATE`:** it is the date in the database session's time zone. The endpoints that accept a date
 (`?date=...`, `{weekStart}`) should pass that value into the query in place of `CURRENT_DATE`.
 
-### Query 3: Climbing Pyramid (Sends Per Grade) (not built yet)
+### Query 3: Climbing Pyramid (Sends Per Grade) (built as `GET /api/climbs/pyramid`, §6.5)
 
 **Purpose:** Count how many successful climbs I have completed at each climbing grade.
 
@@ -386,6 +387,10 @@ WHERE sent = TRUE
 GROUP BY grade
 ORDER BY grade;
 ```
+
+It runs in `ClimbReportService` with `JdbcClient`, like §5.1, and is the same SQL with the trailing `;` left off. It covers
+all history (no date range). Only grades with at least one send get a row, so a grade with no sends is missing, not
+shown as 0. It orders by the number, not by the label: as text `V10` would sort before `V2`.
 
 ### 5.1 Weekly check-in report: queries A–D (built)
 
@@ -515,6 +520,98 @@ WHERE week_start = :weekStart;
   previous check-in. If there is no check-in for the requested week, the query returns no row and the response has
   `"checkIn": null`.
 
+### 5.2 Climbing progress and best sets: queries E and F (built)
+
+These two queries build `GET /api/exercises/best-sets` and `GET /api/climbs/progress` (§6.5). Together with Query 3
+they are the three climbing and strength reports. They run with `JdbcClient` and records, in `ExerciseReportService`
+and `ClimbReportService`, for the same reason as §5.1: they only read, and a result row is not a table row. Neither
+takes a parameter, so there is nothing to bind. Both cover all history.
+
+#### E. Best set per exercise
+
+```sql
+WITH ranked AS (
+    SELECT es.exercise_name, es.weight_lbs, es.reps, w.workout_date,
+           ROW_NUMBER() OVER (PARTITION BY es.exercise_name
+                              ORDER BY es.weight_lbs DESC, es.reps DESC, w.workout_date DESC, es.id DESC) AS rn
+    FROM exercise_sets es
+    JOIN workouts w ON w.id = es.workout_id
+)
+SELECT exercise_name, weight_lbs, reps, workout_date FROM ranked WHERE rn = 1 ORDER BY exercise_name;
+```
+
+- The best set is the **heaviest** one. A weight tie goes to more reps, then to the later workout date. This is
+  "heaviest set ever", not an estimated one-rep max.
+- `PARTITION BY es.exercise_name` restarts the numbering for each exercise, so every exercise gets its own 1, 2, 3... The
+  `ORDER BY` inside `OVER (...)` decides who gets number 1. `DESC` puts the largest value first.
+- **`ROW_NUMBER` vs `RANK`.** Both number the rows of a partition in the order given. `ROW_NUMBER` always gives different
+  numbers (1, 2, 3...), even when rows tie. `RANK` gives tied rows the *same* number and then skips (1, 1, 3). With a
+  full tie (same weight, reps and date) `RANK` gives two sets the rank 1, `WHERE rn = 1` keeps both, and the exercise
+  appears twice in the report. `ROW_NUMBER` gives only one of them the 1, so the report always has one row per exercise.
+  (`RANK` would be the right choice if you wanted to show every tied set.) A test
+  (`ExerciseReportServiceTest`) shows both results on the same tied data.
+  In *this* query the two happen to give the same output, because the last tie-breaker (`es.id`, below) is unique and
+  so nothing ever ties. `ROW_NUMBER` is still the right function: it says what is meant (exactly one row per exercise)
+  and keeps that promise even if someone later removes the tie-breaker.
+- **Why `rn = 1` is filtered outside the CTE.** SQL runs `WHERE` *before* window functions, so while `WHERE` runs there is
+  no row number yet. `WHERE ROW_NUMBER() OVER (...) = 1`, or `WHERE rn = 1` in the same `SELECT`, is an error. The CTE
+  computes the numbers first, and the outer query filters on them. This is the same reason `LAG` runs inside a CTE in
+  query D.
+- **Why `es.id` is the last tie-breaker.** If two rows tie on everything in the `ORDER BY`, the database may give the
+  1 to either of them, and a different one on another run or after the table changes. `es.id` is the primary key, so no
+  two sets tie completely. The numbering is then the same every time, and the latest-logged set wins a full tie. Today
+  the displayed columns are identical in a full tie, so the choice is not visible. It keeps the result stable if a
+  column such as the set id or a note is ever added to the output.
+- `weight_lbs` is `NOT NULL`, which matters: PostgreSQL puts `NULL` first in a `DESC` order, so a nullable weight would
+  win. A weight of 0 is allowed (bodyweight), so for such an exercise the best set is the one with the most reps.
+- Exercises are matched by `exercise_name` exactly, as in §4.9: `Squat` and `squat` are two exercises. Every set counts,
+  including sets of workouts that are not linked to a program day.
+
+#### F. Climbing progress
+
+```sql
+WITH per_session AS (
+    SELECT cs.id, cs.session_date, MAX(c.grade) FILTER (WHERE c.sent) AS hardest_send
+    FROM climb_sessions cs
+    LEFT JOIN climbs c ON c.climb_session_id = cs.id
+    GROUP BY cs.id, cs.session_date
+)
+SELECT session_date, hardest_send,
+       MAX(hardest_send) OVER (ORDER BY session_date, id) AS best_so_far
+FROM per_session ORDER BY session_date, id;
+```
+
+- One row per **session** (not per day), oldest first. `per_session` collapses each session to one number:
+  `MAX(c.grade) FILTER (WHERE c.sent)` is the hardest *sent* grade, as in query C. It is `NULL` when nothing was sent.
+  A sent VB is `-1`, which is not `NULL`.
+- `LEFT JOIN` keeps a session with no climbs. It shows up with `hardest_send = NULL`. An inner join would drop it.
+- **A running max.** `MAX(hardest_send) OVER (ORDER BY session_date, id)` has no `PARTITION BY` and no `GROUP BY`, so rows
+  are kept and each row gets the largest `hardest_send` from the first session up to and including itself. With an
+  `ORDER BY` and no frame given, the window is "from the first row to the current row". For hardest sends 3, 5, 2, 6 the
+  running max is 3, 5, 5, 6. It never goes down, so an easy day does not lower the best so far. `MAX` ignores `NULL`s,
+  so `best_so_far` is `NULL` until the first send ever and never `NULL` again after it.
+- **Why `id` is the last tie-breaker.** Two sessions on one date tie on `session_date`. The window treats tied rows as
+  *peers* and gives them the same value, so both rows would show the higher of the two, and the second session would
+  look as if it had already seen the first. Adding `id` gives each row its own place in the order: the session logged
+  first comes first, and the running max steps one session at a time. The final `ORDER BY session_date, id` makes the
+  output order match and keeps it the same on every run.
+- **The CTE is for readability, not required.** PostgreSQL allows a window function around an aggregate in a grouped
+  query, because window functions run *after* `GROUP BY`. The same rows come from one query:
+
+  ```sql
+  SELECT cs.session_date,
+         MAX(c.grade) FILTER (WHERE c.sent) AS hardest_send,
+         MAX(MAX(c.grade) FILTER (WHERE c.sent)) OVER (ORDER BY cs.session_date, cs.id) AS best_so_far
+  FROM climb_sessions cs
+           LEFT JOIN climbs c ON c.climb_session_id = cs.id
+  GROUP BY cs.id, cs.session_date
+  ORDER BY cs.session_date, cs.id;
+  ```
+
+  The inner `MAX` is the aggregate of each session's group. The outer `MAX ... OVER` is the window function over those
+  group results. It is harder to read, so the CTE stays. A test (`ClimbReportServiceTest`) runs this form and checks it
+  gives the same rows.
+
 ## 6. Endpoints and connector tools
 
 Method + URL for each feature; which tools Claude gets.
@@ -530,9 +627,12 @@ Method + URL for each feature; which tools Claude gets.
 | `GET`          | `/api/program/proposals?status=` | List proposals by status, newest first                    | Built         |
 | `POST`         | `/api/program/proposals/{id}/approve` | Apply a proposal                                     | Built         |
 | `POST`         | `/api/program/proposals/{id}/reject`  | Turn a proposal down                                 | Built         |
-| `GET` / `POST` | `/api/climb-sessions`            | List sessions / log a session with its climbs             | Not built yet |
-| `DELETE`       | `/api/climb-sessions/{id}`       | Delete a session                                          | Not built yet |
-| `GET`          | `/api/climbs/pyramid`            | Retrieve climbs per grade (Query 3)                       | Not built yet |
+| `POST`         | `/api/climb-sessions`            | Log a session with its climbs (§6.5)                      | Built         |
+| `GET`          | `/api/climb-sessions?from=&to=`  | List sessions with their climbs in a date range, newest first | Built     |
+| `DELETE`       | `/api/climb-sessions/{id}`       | Delete a session (its climbs go with it)                  | Built         |
+| `GET`          | `/api/climbs/pyramid`            | Retrieve sends per grade (Query 3)                        | Built         |
+| `GET`          | `/api/climbs/progress`           | Hardest send per session and best so far (query F, §5.2)  | Built         |
+| `GET`          | `/api/exercises/best-sets`       | Best set of each exercise (query E, §5.2)                 | Built         |
 | `GET`          | `/api/check-ins/weekly?weekStart=` | Weekly report: lifts, sets, climbing, check-in (§5.1, §6.3) | Built       |
 | `PUT`          | `/api/check-ins/{weekStart}`     | Save average weight, waist, and notes (§6.4)              | Built         |
 
@@ -762,6 +862,101 @@ The response is the saved check-in. It has no `weightChange`: that is worked out
 **Known gaps:** if two requests create the *same new week* at the same instant, the second one hits the unique
 constraint and comes back as a 500, not a 409 (not tested). I accept this for a single user. A misspelled field name is
 ignored, so it is saved as `null`.
+
+### 6.5 Climbing API
+
+Every climbing endpoint needs `Authorization: Bearer <token>`. Sessions and climbs are JPA entities (`ClimbSession`
+owns a list of `Climb`, with `cascade = ALL` and `orphanRemoval = true`) because I create and delete them. The three
+reports use `JdbcClient` (§5.2, Query 3).
+
+**`POST /api/climb-sessions`** logs a session with all its climbs in one request and returns **201** with the saved
+session, including the ids the database made. The date always comes from the client. The server's clock is never used,
+so a missing `sessionDate` is a 400.
+
+```json
+{
+  "sessionDate": "2026-03-04",
+  "gym": "BROOKLINE",
+  "durationMinutes": 90,
+  "notes": "Felt strong",
+  "climbs": [
+    {"grade": 2, "attempts": 1, "sent": true},
+    {"grade": -1, "attempts": 3, "sent": false}
+  ]
+}
+```
+
+| Field             | Rule                                                                              |
+|-------------------|-----------------------------------------------------------------------------------|
+| `sessionDate`     | Required, `YYYY-MM-DD`                                                            |
+| `gym`             | Required: `BROOKLINE` or `SOUTH_BOSTON`                                           |
+| `durationMinutes` | Optional, above 0 when sent                                                       |
+| `notes`           | Optional                                                                          |
+| `climbs`          | Optional list. `[]` or left out means a session with zero climbs, which is allowed |
+| `grade`           | Required, -1 to 17 (VB = -1, V0 = 0)                                              |
+| `attempts`        | Required, at least 1                                                              |
+| `sent`            | Optional, `false` when left out                                                   |
+
+The response has `id`, `sessionDate`, `gym`, `durationMinutes`, `notes` and `climbs`. Each climb has `id`, `grade`,
+`attempts` and `sent`. Climbs come back in the order they were logged. The session and its climbs are saved in one
+transaction: if any climb cannot be saved, none of it is.
+
+**`GET /api/climb-sessions?from=2026-03-01&to=2026-03-31`** returns the sessions with `from <= sessionDate <= to` (both
+days included), **newest first**. Sessions on the same date come newest-logged first (higher `id`). Each one has its
+climbs, and a session with none has `"climbs": []`. An empty range is `[]` with 200. `from` and `to` are both required.
+`from` after `to` is a 400. `from` equal to `to` is a single day.
+
+All the sessions and their climbs are read with **one query** (`LEFT JOIN FETCH`), so the cost does not grow with the
+number of sessions. Without it, Hibernate would run one extra query per session to load its climbs: the **N+1 problem**
+(1 query for the sessions, then N more, one per session). It is a `LEFT` join so a session with no climbs is still
+listed. `ClimbSessionServiceTest` counts the SQL statements to prove it.
+
+**`DELETE /api/climb-sessions/{id}`** returns **204** with no body, or **404** if there is no such session. It runs one
+`DELETE` statement, and the database removes the climbs through `ON DELETE CASCADE` on `climbs.climb_session_id`
+(§4.4). The repository uses its own delete query: `deleteById` would load the session and, because of
+`cascade = ALL`, delete every climb one by one from Java, and the database cascade would never be used.
+
+**Reports** (all return 200 with a list, `[]` when there is no data):
+
+`GET /api/climbs/pyramid` (Query 3), sends per grade, lowest grade first. `climbingGrade` is a label:
+
+```json
+[{"climbingGrade": "VB", "totalSends": 3}, {"climbingGrade": "V2", "totalSends": 11}, {"climbingGrade": "V10", "totalSends": 1}]
+```
+
+`GET /api/climbs/progress` (query F), one row per session, oldest first. `hardestSend` and `bestSoFar` are grade
+numbers (VB = -1, V0 = 0), not labels. `hardestSend` is `null` for a session with nothing sent, and `bestSoFar` is
+`null` until the first send:
+
+```json
+[
+  {"sessionDate": "2026-03-01", "hardestSend": null, "bestSoFar": null},
+  {"sessionDate": "2026-03-04", "hardestSend": 3, "bestSoFar": 3},
+  {"sessionDate": "2026-03-08", "hardestSend": 2, "bestSoFar": 3}
+]
+```
+
+`GET /api/exercises/best-sets` (query E), the best set of every exercise ever logged, ordered by exercise name:
+
+```json
+[{"exerciseName": "Squat", "weightLbs": 225.00, "reps": 5, "workoutDate": "2026-03-02"}]
+```
+
+**Errors:**
+
+| Status | When                                                                  | Body                                              |
+|--------|-----------------------------------------------------------------------|---------------------------------------------------|
+| 400    | A body field breaks a rule above                                      | `{"<field>": "<message>"}`, for example `{"climbs[1].grade": "must be less than or equal to 17"}` |
+| 400    | Bad JSON, unknown `gym`, or a bad date in the body                    | Spring's `timestamp`, `status`, `error`, `path`   |
+| 400    | `from` or `to` missing or not a date, `from` after `to`, or `id` is not a number | Spring's `timestamp`, `status`, `error`, `path` |
+| 401    | No or invalid token                                                   | As in §6.1                                        |
+| 404    | `DELETE`: no session with that id                                     | Empty                                             |
+
+A rejected request saves nothing.
+
+**Known gaps:** there is no edit endpoint. To fix a session, delete it and log it again. Nothing stops two sessions on
+the same date and gym, and a future date is accepted. Unknown fields are ignored (a misspelled `sent` is saved as
+`false`), and a decimal in a whole-number field is cut off (`grade` `2.5` is saved as `2`), as in §6.1.
 
 ### Claude Connector Tools (not built yet)
 

@@ -1,0 +1,795 @@
+### Climbing: sessions, reports and best sets. Run auth.http first (it saves {{token}}), then "Run all requests in file".
+###
+### SAFE ON YOUR NORMAL LOCAL DATABASE, AND RERUNNABLE.
+### - Everything it creates is dated in the year 2001, so it cannot collide with real data. It creates 5 climb sessions
+###   and 2 workouts (the workouts are only there to check best-sets), and DELETES every one of them at the end.
+### - Each run makes a unique tag (request 0) and puts it in the notes of everything it creates. The checks look only at
+###   rows with that tag, or at changes against a baseline taken first. No check depends on how many rows are in
+###   your database.
+### - Request 0 reports sessions left behind in 2001 by an earlier run that was stopped halfway. They do not break the
+###   other checks. To remove them, run this in psql:
+###     DELETE FROM climb_sessions WHERE notes LIKE 'climbing.http-%';
+###     DELETE FROM workouts WHERE notes LIKE 'climbing.http-%';
+### - Nothing else is touched. The checks do not hide failures: a failed check shows as a failed test, and the cleanup
+###   requests at the end still run.
+
+### ---------------- Part 0: set up (a tag for this run, a baseline) ----------------
+
+### 0. Pre-flight: a new tag for this run, and a look for 2001 sessions left by an aborted earlier run
+< {%
+    const tag = "climbing.http-" + Date.now();
+    client.global.set("cl_tag", tag);
+    client.global.set("cl_exA", tag + " Squat A");
+    client.global.set("cl_exB", tag + " Squat B");
+%}
+GET http://localhost:8080/api/climb-sessions?from=2001-01-01&to=2001-12-31
+Authorization: Bearer {{token}}
+
+> {%
+    client.test("status is 200", function () {
+        client.assert(response.status === 200, "got " + response.status);
+    });
+    const leftovers = response.body.filter(s => s.notes && s.notes.startsWith("climbing.http-"));
+    client.global.set("cl_clean", response.body.length === 0 ? "true" : "false");
+    client.test("no 2001 sessions left from an earlier aborted run", function () {
+        client.assert(response.body.length === 0,
+            response.body.length + " session(s) dated 2001 already exist (" + leftovers.length
+            + " from this file, ids " + response.body.map(s => s.id).join(", ") + "). The other checks still work. "
+            + "Delete them with DELETE /api/climb-sessions/{id} or the SQL in the header of this file.");
+    });
+%}
+
+### 1. Baseline pyramid: sends per grade BEFORE this run creates anything (compared against later)
+GET http://localhost:8080/api/climbs/pyramid
+Authorization: Bearer {{token}}
+
+> {%
+    client.test("status is 200", function () {
+        client.assert(response.status === 200, "got " + response.status);
+    });
+    const before = {};
+    response.body.forEach(row => before[row.climbingGrade] = row.totalSends);
+    client.global.set("cl_pyr_before", JSON.stringify(before));
+%}
+
+### ---------------- Part A: every 400 case. Each body carries the tag, so an accidental save is caught at the end ----------------
+
+### 2. Missing sessionDate: 400 (the server never fills in the date from its own clock)
+POST http://localhost:8080/api/climb-sessions
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{"gym": "BROOKLINE", "notes": "{{cl_tag}} bad-no-date", "climbs": []}
+
+> {%
+    client.test("status is 400", function () {
+        client.assert(response.status === 400, "got " + response.status);
+    });
+    client.test("the error names sessionDate", function () {
+        client.assert(response.body.sessionDate !== undefined, "no sessionDate error");
+    });
+%}
+
+### 3. Missing gym: 400
+POST http://localhost:8080/api/climb-sessions
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{"sessionDate": "2001-03-20", "notes": "{{cl_tag}} bad-no-gym", "climbs": []}
+
+> {%
+    client.test("status is 400", function () {
+        client.assert(response.status === 400, "got " + response.status);
+    });
+    client.test("the error names gym", function () {
+        client.assert(response.body.gym !== undefined, "no gym error");
+    });
+%}
+
+### 4. A gym that does not exist: 400
+POST http://localhost:8080/api/climb-sessions
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{"sessionDate": "2001-03-20", "gym": "MOON", "notes": "{{cl_tag}} bad-gym-name", "climbs": []}
+
+> {%
+    client.test("status is 400", function () {
+        client.assert(response.status === 400, "got " + response.status);
+    });
+%}
+
+### 5. durationMinutes of 0: 400
+POST http://localhost:8080/api/climb-sessions
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{"sessionDate": "2001-03-20", "gym": "BROOKLINE", "durationMinutes": 0, "notes": "{{cl_tag}} bad-duration-0", "climbs": []}
+
+> {%
+    client.test("status is 400", function () {
+        client.assert(response.status === 400, "got " + response.status);
+    });
+    client.test("the error names durationMinutes", function () {
+        client.assert(response.body.durationMinutes !== undefined, "no durationMinutes error");
+    });
+%}
+
+### 6. durationMinutes below 0: 400
+POST http://localhost:8080/api/climb-sessions
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{"sessionDate": "2001-03-20", "gym": "BROOKLINE", "durationMinutes": -5, "notes": "{{cl_tag}} bad-duration-negative", "climbs": []}
+
+> {%
+    client.test("status is 400", function () {
+        client.assert(response.status === 400, "got " + response.status);
+    });
+%}
+
+### 7. Grade below -1: 400, and the error names the climb
+POST http://localhost:8080/api/climb-sessions
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{"sessionDate": "2001-03-20", "gym": "BROOKLINE", "notes": "{{cl_tag}} bad-grade-low",
+ "climbs": [{"grade": -2, "attempts": 1, "sent": true}]}
+
+> {%
+    client.test("status is 400", function () {
+        client.assert(response.status === 400, "got " + response.status);
+    });
+    client.test("the error names climbs[0].grade", function () {
+        client.assert(response.body["climbs[0].grade"] !== undefined, "no climbs[0].grade error");
+    });
+%}
+
+### 8. Grade above 17: 400
+POST http://localhost:8080/api/climb-sessions
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{"sessionDate": "2001-03-20", "gym": "BROOKLINE", "notes": "{{cl_tag}} bad-grade-high",
+ "climbs": [{"grade": 18, "attempts": 1, "sent": true}]}
+
+> {%
+    client.test("status is 400", function () {
+        client.assert(response.status === 400, "got " + response.status);
+    });
+    client.test("the error names climbs[0].grade", function () {
+        client.assert(response.body["climbs[0].grade"] !== undefined, "no climbs[0].grade error");
+    });
+%}
+
+### 9. Attempts of 0: 400
+POST http://localhost:8080/api/climb-sessions
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{"sessionDate": "2001-03-20", "gym": "BROOKLINE", "notes": "{{cl_tag}} bad-attempts",
+ "climbs": [{"grade": 3, "attempts": 0, "sent": false}]}
+
+> {%
+    client.test("status is 400", function () {
+        client.assert(response.status === 400, "got " + response.status);
+    });
+    client.test("the error names climbs[0].attempts", function () {
+        client.assert(response.body["climbs[0].attempts"] !== undefined, "no climbs[0].attempts error");
+    });
+%}
+
+### 10. A climb with no grade: 400
+POST http://localhost:8080/api/climb-sessions
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{"sessionDate": "2001-03-20", "gym": "BROOKLINE", "notes": "{{cl_tag}} bad-no-grade",
+ "climbs": [{"attempts": 1, "sent": true}]}
+
+> {%
+    client.test("status is 400", function () {
+        client.assert(response.status === 400, "got " + response.status);
+    });
+%}
+
+### 11. A good first climb followed by a bad second one: 400, the error points at climbs[1], and nothing is saved
+POST http://localhost:8080/api/climb-sessions
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{"sessionDate": "2001-03-20", "gym": "BROOKLINE", "notes": "{{cl_tag}} bad-second-climb",
+ "climbs": [{"grade": 3, "attempts": 1, "sent": true}, {"grade": 99, "attempts": 1, "sent": true}]}
+
+> {%
+    client.test("status is 400", function () {
+        client.assert(response.status === 400, "got " + response.status);
+    });
+    client.test("the error names climbs[1].grade and not climbs[0]", function () {
+        client.assert(response.body["climbs[1].grade"] !== undefined, "no climbs[1].grade error");
+        client.assert(response.body["climbs[0].grade"] === undefined, "climbs[0] was wrongly rejected");
+    });
+%}
+
+### 12. Not valid JSON: 400
+POST http://localhost:8080/api/climb-sessions
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{this is not json
+
+> {%
+    client.test("status is 400", function () {
+        client.assert(response.status === 400, "got " + response.status);
+    });
+%}
+
+### ---------------- Part B: create the sessions (201). Their ids are saved for the checks and for the cleanup ----------------
+
+### 13. S1: 2001-03-01, three climbs (two V2 sends, one unsent V3). Hardest send: 2
+POST http://localhost:8080/api/climb-sessions
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{"sessionDate": "2001-03-01", "gym": "BROOKLINE", "durationMinutes": 60, "notes": "{{cl_tag}} S1",
+ "climbs": [{"grade": 2, "attempts": 1, "sent": true},
+            {"grade": 2, "attempts": 3, "sent": true},
+            {"grade": 3, "attempts": 5, "sent": false}]}
+
+> {%
+    client.test("status is 201", function () {
+        client.assert(response.status === 201, "got " + response.status);
+    });
+    client.test("the saved session comes back with ids and its climbs in order", function () {
+        const body = response.body;
+        client.assert(typeof body.id === "number", "no session id");
+        client.assert(body.sessionDate === "2001-03-01", "wrong date");
+        client.assert(body.gym === "BROOKLINE", "wrong gym");
+        client.assert(body.durationMinutes === 60, "wrong duration");
+        client.assert(body.notes === client.global.get("cl_tag") + " S1", "wrong notes");
+        client.assert(body.climbs.length === 3, "expected 3 climbs, got " + body.climbs.length);
+        body.climbs.forEach(c => client.assert(typeof c.id === "number", "a climb has no id"));
+        client.assert(body.climbs.map(c => c.grade).join() === "2,2,3", "grades out of order");
+        client.assert(body.climbs.map(c => c.attempts).join() === "1,3,5", "attempts out of order");
+        client.assert(body.climbs.map(c => c.sent).join() === "true,true,false", "sent flags wrong");
+    });
+    client.global.set("cl_s1", String(response.body.id));
+%}
+
+### 14. S2: 2001-03-05 at South Boston. A VB send, a V4 send, an unsent V6. Hardest send: 4
+POST http://localhost:8080/api/climb-sessions
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{"sessionDate": "2001-03-05", "gym": "SOUTH_BOSTON", "durationMinutes": 45, "notes": "{{cl_tag}} S2",
+ "climbs": [{"grade": -1, "attempts": 1, "sent": true},
+            {"grade": 4, "attempts": 2, "sent": true},
+            {"grade": 6, "attempts": 4, "sent": false}]}
+
+> {%
+    client.test("status is 201", function () {
+        client.assert(response.status === 201, "got " + response.status);
+    });
+    client.test("gym and climbs are saved", function () {
+        client.assert(response.body.gym === "SOUTH_BOSTON", "wrong gym");
+        client.assert(response.body.climbs.map(c => c.grade).join() === "-1,4,6", "grades wrong");
+    });
+    client.global.set("cl_s2", String(response.body.id));
+%}
+
+### 15. S3: the same day as S2, logged after it. One V3 send. Hardest send: 3 (easier than S2)
+POST http://localhost:8080/api/climb-sessions
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{"sessionDate": "2001-03-05", "gym": "BROOKLINE", "notes": "{{cl_tag}} S3",
+ "climbs": [{"grade": 3, "attempts": 1, "sent": true}]}
+
+> {%
+    client.test("status is 201", function () {
+        client.assert(response.status === 201, "got " + response.status);
+    });
+    client.test("duration is optional and comes back null", function () {
+        client.assert(response.body.durationMinutes === null, "expected null duration");
+    });
+    client.global.set("cl_s3", String(response.body.id));
+%}
+
+### 16. S4: 2001-03-09, zero climbs written as []: allowed
+POST http://localhost:8080/api/climb-sessions
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{"sessionDate": "2001-03-09", "gym": "BROOKLINE", "notes": "{{cl_tag}} S4", "climbs": []}
+
+> {%
+    client.test("status is 201", function () {
+        client.assert(response.status === 201, "got " + response.status);
+    });
+    client.test("the session has an empty climb list", function () {
+        client.assert(Array.isArray(response.body.climbs) && response.body.climbs.length === 0, "climbs not empty");
+    });
+    client.global.set("cl_s4", String(response.body.id));
+%}
+
+### 17. S5: 2001-03-10, zero climbs by leaving "climbs" out: allowed, comes back as []
+POST http://localhost:8080/api/climb-sessions
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{"sessionDate": "2001-03-10", "gym": "SOUTH_BOSTON", "notes": "{{cl_tag}} S5"}
+
+> {%
+    client.test("status is 201", function () {
+        client.assert(response.status === 201, "got " + response.status);
+    });
+    client.test("the session has an empty climb list", function () {
+        client.assert(Array.isArray(response.body.climbs) && response.body.climbs.length === 0, "climbs not empty");
+    });
+    client.global.set("cl_s5", String(response.body.id));
+%}
+
+### ---------------- Part C: list (only this run's sessions are looked at, found by the tag) ----------------
+
+### 18. The whole year 2001: newest first, with and without climbs, and none of the 400 requests saved anything
+GET http://localhost:8080/api/climb-sessions?from=2001-01-01&to=2001-12-31
+Authorization: Bearer {{token}}
+
+> {%
+    const tag = client.global.get("cl_tag");
+    const mine = response.body.filter(s => s.notes && s.notes.startsWith(tag));
+    const byNote = suffix => mine.find(s => s.notes === tag + " " + suffix);
+    client.test("status is 200", function () {
+        client.assert(response.status === 200, "got " + response.status);
+    });
+    client.test("exactly the 5 sessions made in Part B exist for this run (no 400 request saved anything)", function () {
+        client.assert(mine.length === 5, "expected 5 tagged sessions, got " + mine.length + ": "
+            + mine.map(s => s.notes).join(" | "));
+    });
+    client.test("newest first: S5, S4, then S3 before S2 (same day, logged later), then S1", function () {
+        client.assert(mine.map(s => s.notes.substring(tag.length + 1)).join() === "S5,S4,S3,S2,S1",
+            "order was " + mine.map(s => s.notes.substring(tag.length + 1)).join());
+    });
+    client.test("sessions with climbs have them, in the order they were logged", function () {
+        client.assert(byNote("S1").climbs.map(c => c.grade).join() === "2,2,3", "S1 climbs wrong");
+        client.assert(byNote("S2").climbs.map(c => c.grade).join() === "-1,4,6", "S2 climbs wrong");
+        client.assert(byNote("S2").climbs.map(c => c.sent).join() === "true,true,false", "S2 sent flags wrong");
+        client.assert(byNote("S3").climbs.length === 1, "S3 should have 1 climb");
+    });
+    client.test("sessions without climbs are listed with an empty list", function () {
+        client.assert(byNote("S4").climbs.length === 0, "S4 should have no climbs");
+        client.assert(byNote("S5").climbs.length === 0, "S5 should have no climbs");
+    });
+    client.test("the ids match the ones returned when the sessions were created", function () {
+        client.assert(String(byNote("S1").id) === client.global.get("cl_s1"), "S1 id differs");
+        client.assert(String(byNote("S5").id) === client.global.get("cl_s5"), "S5 id differs");
+    });
+%}
+
+### 19. Both ends of the range are included: 2001-03-01 to 2001-03-05 has S1 (first day) and S2, S3 (last day), not S4, S5
+GET http://localhost:8080/api/climb-sessions?from=2001-03-01&to=2001-03-05
+Authorization: Bearer {{token}}
+
+> {%
+    const tag = client.global.get("cl_tag");
+    const mine = response.body.filter(s => s.notes && s.notes.startsWith(tag));
+    client.test("status is 200", function () {
+        client.assert(response.status === 200, "got " + response.status);
+    });
+    client.test("S3, S2, S1 (newest first), nothing later", function () {
+        client.assert(mine.map(s => s.notes.substring(tag.length + 1)).join() === "S3,S2,S1",
+            "got " + mine.map(s => s.notes.substring(tag.length + 1)).join());
+    });
+%}
+
+### 20. A single day: from = to = 2001-03-05 gives S3 and S2 only
+GET http://localhost:8080/api/climb-sessions?from=2001-03-05&to=2001-03-05
+Authorization: Bearer {{token}}
+
+> {%
+    const tag = client.global.get("cl_tag");
+    const mine = response.body.filter(s => s.notes && s.notes.startsWith(tag));
+    client.test("status is 200", function () {
+        client.assert(response.status === 200, "got " + response.status);
+    });
+    client.test("S3 then S2", function () {
+        client.assert(mine.map(s => s.notes.substring(tag.length + 1)).join() === "S3,S2",
+            "got " + mine.map(s => s.notes.substring(tag.length + 1)).join());
+    });
+%}
+
+### 21. A range with nothing in it is 200 and an empty list (no sessions are dated in April 2001)
+GET http://localhost:8080/api/climb-sessions?from=2001-04-01&to=2001-04-30
+Authorization: Bearer {{token}}
+
+> {%
+    client.test("status is 200 and the list is empty", function () {
+        client.assert(response.status === 200, "got " + response.status);
+        client.assert(Array.isArray(response.body) && response.body.length === 0, "expected []");
+    });
+%}
+
+### 22. from after to: 400
+GET http://localhost:8080/api/climb-sessions?from=2001-03-05&to=2001-03-01
+Authorization: Bearer {{token}}
+
+> {%
+    client.test("status is 400", function () {
+        client.assert(response.status === 400, "got " + response.status);
+    });
+%}
+
+### 23. from missing: 400
+GET http://localhost:8080/api/climb-sessions?to=2001-03-31
+Authorization: Bearer {{token}}
+
+> {%
+    client.test("status is 400", function () {
+        client.assert(response.status === 400, "got " + response.status);
+    });
+%}
+
+### 24. to missing: 400
+GET http://localhost:8080/api/climb-sessions?from=2001-03-01
+Authorization: Bearer {{token}}
+
+> {%
+    client.test("status is 400", function () {
+        client.assert(response.status === 400, "got " + response.status);
+    });
+%}
+
+### 25. Not a date: 400
+GET http://localhost:8080/api/climb-sessions?from=banana&to=2001-03-31
+Authorization: Bearer {{token}}
+
+> {%
+    client.test("status is 400", function () {
+        client.assert(response.status === 400, "got " + response.status);
+    });
+%}
+
+### ---------------- Part D: the three reports ----------------
+
+### 26. Pyramid: compared with the baseline from request 1, so only this run's sends count.
+### Expected change: VB +1 (S2), V2 +2 (S1), V3 +1 (S3; S1's unsent V3 must not count), V4 +1 (S2), V6 +0 (unsent)
+GET http://localhost:8080/api/climbs/pyramid
+Authorization: Bearer {{token}}
+
+> {%
+    const before = JSON.parse(client.global.get("cl_pyr_before"));
+    const after = {};
+    response.body.forEach(row => after[row.climbingGrade] = row.totalSends);
+    const change = label => (after[label] || 0) - (before[label] || 0);
+    const gradeNumber = label => label === "VB" ? -1 : parseInt(label.substring(1), 10);
+    client.test("status is 200", function () {
+        client.assert(response.status === 200, "got " + response.status);
+    });
+    client.test("sends were added at the right grades", function () {
+        client.assert(change("VB") === 1, "VB changed by " + change("VB"));
+        client.assert(change("V2") === 2, "V2 changed by " + change("V2"));
+        client.assert(change("V3") === 1, "V3 changed by " + change("V3"));
+        client.assert(change("V4") === 1, "V4 changed by " + change("V4"));
+    });
+    client.test("climbs that were not sent are not counted (V6 did not change)", function () {
+        client.assert(change("V6") === 0, "V6 changed by " + change("V6"));
+    });
+    client.test("grades are in number order, VB first, V10 after V9 (not alphabetical)", function () {
+        const numbers = response.body.map(row => gradeNumber(row.climbingGrade));
+        for (let i = 1; i < numbers.length; i++) {
+            client.assert(numbers[i - 1] < numbers[i], "grade order broken at " + response.body[i].climbingGrade);
+        }
+    });
+    client.test("every row has a label and a send count above 0", function () {
+        response.body.forEach(row => {
+            client.assert(typeof row.climbingGrade === "string", "no label");
+            client.assert(typeof row.totalSends === "number" && row.totalSends > 0, "bad count for " + row.climbingGrade);
+        });
+    });
+%}
+
+### 27. Progress: the running best must equal a running max worked out here from the response itself
+GET http://localhost:8080/api/climbs/progress
+Authorization: Bearer {{token}}
+
+> {%
+    const rows = response.body;
+    const mine = rows.filter(r => r.sessionDate.startsWith("2001-"));
+    client.test("status is 200", function () {
+        client.assert(response.status === 200, "got " + response.status);
+    });
+    client.test("every row's bestSoFar is the highest hardestSend up to that row (holds whatever else is in the database)", function () {
+        let best = null;
+        rows.forEach((row, i) => {
+            if (row.hardestSend !== null && (best === null || row.hardestSend > best)) {
+                best = row.hardestSend;
+            }
+            client.assert(row.bestSoFar === best, "row " + i + " (" + row.sessionDate + ") has bestSoFar "
+                + row.bestSoFar + ", expected " + best);
+        });
+    });
+    client.test("rows are oldest first", function () {
+        for (let i = 1; i < rows.length; i++) {
+            client.assert(rows[i - 1].sessionDate <= rows[i].sessionDate, "order broken at row " + i);
+        }
+    });
+    client.test("this run's sessions are there with the right hardest send (S1 2, S2 4, S3 3, S4 and S5 none)", function () {
+        const has = (date, hardest) => mine.some(r => r.sessionDate === date && r.hardestSend === hardest);
+        client.assert(has("2001-03-01", 2), "no 2001-03-01 row with hardestSend 2");
+        client.assert(has("2001-03-05", 4), "no 2001-03-05 row with hardestSend 4");
+        client.assert(has("2001-03-05", 3), "no 2001-03-05 row with hardestSend 3");
+        client.assert(has("2001-03-09", null), "no 2001-03-09 row with hardestSend null");
+        client.assert(has("2001-03-10", null), "no 2001-03-10 row with hardestSend null");
+    });
+    // The exact rows can only be known when no 2001 sessions existed before this run (request 0 checked that).
+    // Real data is dated after 2001, so this run's rows are the first ones in the list.
+    if (client.global.get("cl_clean") === "true") {
+        client.test("exact 2001 rows: the best so far steps up to 4 and an easier day or an empty day does not lower it", function () {
+            client.assert(JSON.stringify(mine) === JSON.stringify([
+                {sessionDate: "2001-03-01", hardestSend: 2, bestSoFar: 2},
+                {sessionDate: "2001-03-05", hardestSend: 4, bestSoFar: 4},
+                {sessionDate: "2001-03-05", hardestSend: 3, bestSoFar: 4},
+                {sessionDate: "2001-03-09", hardestSend: null, bestSoFar: 4},
+                {sessionDate: "2001-03-10", hardestSend: null, bestSoFar: 4}
+            ]), "got " + JSON.stringify(mine));
+        });
+    }
+%}
+
+### 28. W1: a 2001 workout with two made-up exercises, only there to check best-sets
+### A's best set must be the 205 lb x 8 set (heaviest, then more reps than the other 205 set)
+POST http://localhost:8080/api/workouts
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{"workoutDate": "2001-03-02", "notes": "{{cl_tag}} W1",
+ "sets": [{"exerciseName": "{{cl_exA}}", "setNumber": 1, "reps": 5, "weightLbs": 185},
+          {"exerciseName": "{{cl_exA}}", "setNumber": 2, "reps": 3, "weightLbs": 205},
+          {"exerciseName": "{{cl_exA}}", "setNumber": 3, "reps": 8, "weightLbs": 205},
+          {"exerciseName": "{{cl_exB}}", "setNumber": 1, "reps": 10, "weightLbs": 50}]}
+
+> {%
+    client.test("status is 201", function () {
+        client.assert(response.status === 201, "got " + response.status);
+    });
+    client.global.set("cl_w1", String(response.body.id));
+%}
+
+### 29. W2: a LATER workout where A was lighter but with more reps. It must not become the best set
+POST http://localhost:8080/api/workouts
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{"workoutDate": "2001-03-03", "notes": "{{cl_tag}} W2",
+ "sets": [{"exerciseName": "{{cl_exA}}", "setNumber": 1, "reps": 12, "weightLbs": 195}]}
+
+> {%
+    client.test("status is 201", function () {
+        client.assert(response.status === 201, "got " + response.status);
+    });
+    client.global.set("cl_w2", String(response.body.id));
+%}
+
+### 30. Best sets: one row per exercise, found by this run's made-up exercise names
+GET http://localhost:8080/api/exercises/best-sets
+Authorization: Bearer {{token}}
+
+> {%
+    const nameA = client.global.get("cl_exA");
+    const nameB = client.global.get("cl_exB");
+    const rowsA = response.body.filter(r => r.exerciseName === nameA);
+    const rowsB = response.body.filter(r => r.exerciseName === nameB);
+    client.test("status is 200", function () {
+        client.assert(response.status === 200, "got " + response.status);
+    });
+    client.test("each exercise appears exactly once", function () {
+        client.assert(rowsA.length === 1, "A appears " + rowsA.length + " times");
+        client.assert(rowsB.length === 1, "B appears " + rowsB.length + " times");
+    });
+    client.test("A: the heaviest set wins (205), then the most reps (8), not the later or higher-rep lighter sets", function () {
+        client.assert(rowsA[0].weightLbs === 205, "weight " + rowsA[0].weightLbs);
+        client.assert(rowsA[0].reps === 8, "reps " + rowsA[0].reps);
+        client.assert(rowsA[0].workoutDate === "2001-03-02", "date " + rowsA[0].workoutDate);
+    });
+    client.test("B: its only set", function () {
+        client.assert(rowsB[0].weightLbs === 50, "weight " + rowsB[0].weightLbs);
+        client.assert(rowsB[0].reps === 10, "reps " + rowsB[0].reps);
+    });
+    client.test("A comes before B (ordered by exercise name)", function () {
+        const names = response.body.map(r => r.exerciseName);
+        client.assert(names.indexOf(nameA) < names.indexOf(nameB), "A is not before B");
+    });
+%}
+
+### ---------------- Part E: no token is 401 on every endpoint (the bodies carry the tag so a wrongly accepted request would be seen) ----------------
+
+### 31. POST without a token: 401
+POST http://localhost:8080/api/climb-sessions
+Content-Type: application/json
+
+{"sessionDate": "2001-03-21", "gym": "BROOKLINE", "notes": "{{cl_tag}} no-token", "climbs": []}
+
+> {%
+    client.test("status is 401", function () {
+        client.assert(response.status === 401, "got " + response.status);
+    });
+%}
+
+### 32. GET list without a token: 401
+GET http://localhost:8080/api/climb-sessions?from=2001-01-01&to=2001-12-31
+
+> {%
+    client.test("status is 401", function () {
+        client.assert(response.status === 401, "got " + response.status);
+    });
+%}
+
+### 33. DELETE without a token: 401 (and S1 must still exist afterwards, request 38 deletes it)
+DELETE http://localhost:8080/api/climb-sessions/{{cl_s1}}
+
+> {%
+    client.test("status is 401", function () {
+        client.assert(response.status === 401, "got " + response.status);
+    });
+%}
+
+### 34. Pyramid without a token: 401
+GET http://localhost:8080/api/climbs/pyramid
+
+> {%
+    client.test("status is 401", function () {
+        client.assert(response.status === 401, "got " + response.status);
+    });
+%}
+
+### 35. Progress without a token: 401
+GET http://localhost:8080/api/climbs/progress
+
+> {%
+    client.test("status is 401", function () {
+        client.assert(response.status === 401, "got " + response.status);
+    });
+%}
+
+### 36. Best sets without a token: 401
+GET http://localhost:8080/api/exercises/best-sets
+
+> {%
+    client.test("status is 401", function () {
+        client.assert(response.status === 401, "got " + response.status);
+    });
+%}
+
+### ---------------- Part F: delete everything this run created, then prove it is gone ----------------
+
+### 37. Delete S5: 204 and no body
+DELETE http://localhost:8080/api/climb-sessions/{{cl_s5}}
+Authorization: Bearer {{token}}
+
+> {%
+    client.test("status is 204", function () {
+        client.assert(response.status === 204, "got " + response.status);
+    });
+%}
+
+### 38. Delete S1 (the one request 33 tried to delete without a token): 204
+DELETE http://localhost:8080/api/climb-sessions/{{cl_s1}}
+Authorization: Bearer {{token}}
+
+> {%
+    client.test("status is 204 (it still existed, so the 401 in request 33 deleted nothing)", function () {
+        client.assert(response.status === 204, "got " + response.status);
+    });
+%}
+
+### 39. Delete S1 again: 404
+DELETE http://localhost:8080/api/climb-sessions/{{cl_s1}}
+Authorization: Bearer {{token}}
+
+> {%
+    client.test("status is 404", function () {
+        client.assert(response.status === 404, "got " + response.status);
+    });
+%}
+
+### 40. Delete S2: 204
+DELETE http://localhost:8080/api/climb-sessions/{{cl_s2}}
+Authorization: Bearer {{token}}
+
+> {%
+    client.test("status is 204", function () {
+        client.assert(response.status === 204, "got " + response.status);
+    });
+%}
+
+### 41. Delete S3: 204
+DELETE http://localhost:8080/api/climb-sessions/{{cl_s3}}
+Authorization: Bearer {{token}}
+
+> {%
+    client.test("status is 204", function () {
+        client.assert(response.status === 204, "got " + response.status);
+    });
+%}
+
+### 42. Delete S4: 204
+DELETE http://localhost:8080/api/climb-sessions/{{cl_s4}}
+Authorization: Bearer {{token}}
+
+> {%
+    client.test("status is 204", function () {
+        client.assert(response.status === 204, "got " + response.status);
+    });
+%}
+
+### 43. Delete workout W1 (made only for the best-sets check): 204
+DELETE http://localhost:8080/api/workouts/{{cl_w1}}
+Authorization: Bearer {{token}}
+
+> {%
+    client.test("status is 204", function () {
+        client.assert(response.status === 204, "got " + response.status);
+    });
+%}
+
+### 44. Delete workout W2: 204
+DELETE http://localhost:8080/api/workouts/{{cl_w2}}
+Authorization: Bearer {{token}}
+
+> {%
+    client.test("status is 204", function () {
+        client.assert(response.status === 204, "got " + response.status);
+    });
+%}
+
+### 45. Check: no session with this run's tag is left anywhere in 2001
+GET http://localhost:8080/api/climb-sessions?from=2001-01-01&to=2001-12-31
+Authorization: Bearer {{token}}
+
+> {%
+    const tag = client.global.get("cl_tag");
+    const mine = response.body.filter(s => s.notes && s.notes.startsWith(tag));
+    client.test("status is 200", function () {
+        client.assert(response.status === 200, "got " + response.status);
+    });
+    client.test("every session this run created is deleted (nothing tagged is left)", function () {
+        client.assert(mine.length === 0, mine.length + " left over, ids " + mine.map(s => s.id).join(", ")
+            + ". Delete them with DELETE /api/climb-sessions/{id}.");
+    });
+%}
+
+### 46. Check: the pyramid is exactly the baseline again, so the climbs were deleted along with their sessions
+GET http://localhost:8080/api/climbs/pyramid
+Authorization: Bearer {{token}}
+
+> {%
+    const before = JSON.parse(client.global.get("cl_pyr_before"));
+    const after = {};
+    response.body.forEach(row => after[row.climbingGrade] = row.totalSends);
+    client.test("status is 200", function () {
+        client.assert(response.status === 200, "got " + response.status);
+    });
+    client.test("sends per grade are back to the baseline (ON DELETE CASCADE removed the climbs)", function () {
+        const labels = Object.keys(before).concat(Object.keys(after));
+        labels.forEach(label => {
+            client.assert((after[label] || 0) === (before[label] || 0),
+                label + " is " + (after[label] || 0) + ", baseline was " + (before[label] || 0));
+        });
+    });
+%}
+
+### 47. Check: this run's made-up exercises are gone from best-sets
+GET http://localhost:8080/api/exercises/best-sets
+Authorization: Bearer {{token}}
+
+> {%
+    const nameA = client.global.get("cl_exA");
+    const nameB = client.global.get("cl_exB");
+    client.test("status is 200", function () {
+        client.assert(response.status === 200, "got " + response.status);
+    });
+    client.test("neither made-up exercise is left", function () {
+        client.assert(!response.body.some(r => r.exerciseName === nameA || r.exerciseName === nameB),
+            "a made-up exercise is still there");
+    });
+%}
