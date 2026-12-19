@@ -4,9 +4,11 @@ import Avatar from "../ui/Avatar.jsx";
 import Button from "../ui/Button.jsx";
 import Card from "../ui/Card.jsx";
 import CheckButton from "../ui/CheckButton.jsx";
+import ChipGroup from "../ui/ChipGroup.jsx";
 import EmptyState from "../ui/EmptyState.jsx";
 import ExpandableRows from "../ui/ExpandableRows.jsx";
 import Icon from "../ui/Icon.jsx";
+import InfoRow from "../ui/InfoRow.jsx";
 import InlineError from "../ui/InlineError.jsx";
 import ListGroup from "../ui/ListGroup.jsx";
 import ListRow from "../ui/ListRow.jsx";
@@ -18,13 +20,14 @@ import SegmentedControl from "../ui/SegmentedControl.jsx";
 import Sheet from "../ui/Sheet.jsx";
 import Skeleton from "../ui/Skeleton.jsx";
 import SkeletonCircle from "../ui/SkeletonCircle.jsx";
+import StatRow from "../ui/StatRow.jsx";
 import Stepper from "../ui/Stepper.jsx";
 import TabBar from "../ui/TabBar.jsx";
 import TextArea from "../ui/TextArea.jsx";
 import TextField from "../ui/TextField.jsx";
 import "./Kitchen.css";
 
-const VARIANTS = ["filled", "tinted", "plain", "destructive"];
+const VARIANTS = ["filled", "tinted", "plain", "destructive", "destructive-plain"];
 const SIZES = [
     { size: "large", label: "Large" },
     { size: "regular", label: "Regular" },
@@ -47,12 +50,22 @@ const ICON_NAMES = [
     "caret-down",
     "caret-up",
     "trophy",
+    "dots-three",
+    "arrows-left-right",
+    "skip-forward",
+    "push-pin",
+    "info",
 ];
 const THEMES = [
     { value: "dark", label: "Dark" },
     { value: "light", label: "Light" },
 ];
 const RANGES = ["1M", "3M", "6M", "1Y"].map((range) => ({ value: range, label: range }));
+const TAGS = ["Straps", "Belt", "Chalk", "Felt strong"].map((tag) => ({ value: tag, label: tag }));
+const REASONS = ["Equipment busy", "Preference", "Other"].map((reason) => ({
+    value: reason,
+    label: reason,
+}));
 const KINDS = [
     { value: "lifts", label: "Lifts" },
     { value: "climbs", label: "Climbs" },
@@ -83,9 +96,15 @@ export default function Kitchen() {
     const [isChecked, setIsChecked] = useState(false);
     const [openSheet, setOpenSheet] = useState(null);
     const [taps, setTaps] = useState(0);
+    const [tags, setTags] = useState(["Straps"]);
+    const [reason, setReason] = useState("Equipment busy");
 
     const countTap = () => setTaps((prev) => prev + 1);
     const closeSheet = () => setOpenSheet(null);
+
+    function handleTagToggle(tag) {
+        setTags((prev) => (prev.includes(tag) ? prev.filter((on) => on !== tag) : [...prev, tag]));
+    }
 
     // Changes this page only: the saved theme stays as it was.
     function handleThemeChange(nextTheme) {
@@ -192,6 +211,7 @@ export default function Kitchen() {
                             subtitle="A long subtitle stops after two lines, so a reason or a note that goes on and on can't push everything else off the screen."
                         />
                         <ListRow action title="Action row" onClick={countTap} />
+                        <ListRow title="Disabled" onClick={countTap} disabled />
                     </ListGroup>
                 </Section>
 
@@ -229,6 +249,36 @@ export default function Kitchen() {
                         onChange={setKind}
                         disabled
                     />
+                </Section>
+
+                <Section title="Chips · neutral, many at once">
+                    <ChipGroup label="Tags" options={TAGS} selected={tags} onToggle={handleTagToggle} />
+                </Section>
+
+                <Section title="Chips · accent, one at a time">
+                    <ChipGroup
+                        tone="accent"
+                        label="Reason"
+                        options={REASONS}
+                        selected={[reason]}
+                        onToggle={(next) => setReason(next === reason ? null : next)}
+                    />
+                </Section>
+
+                <Section title="Stat row">
+                    <StatRow
+                        stats={[
+                            { label: "First", value: "12 / 18" },
+                            { label: "Second", value: 2 },
+                            { label: "Third", value: 0 },
+                        ]}
+                    />
+                </Section>
+
+                <Section title="Info row">
+                    <ListGroup>
+                        <InfoRow>Something to know. It is neutral, and it can wrap onto a second line.</InfoRow>
+                    </ListGroup>
                 </Section>
 
                 <Section title="Number field">

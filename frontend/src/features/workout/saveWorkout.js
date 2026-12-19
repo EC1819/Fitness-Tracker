@@ -1,51 +1,51 @@
-import { apiFetch } from "../../api";
-import { describeFetchError, formatFieldErrors } from "../../errorMessages";
+import { formatFieldErrors } from "../../errorMessages";
+import { jsonOptions, sendRequest } from "../../requests";
 import { isSameWorkout } from "./workoutLogic";
 
-const LABELS = { workoutDate: "Date", programDayId: "The planned day", sets: "Sets" };
+const LABELS = {
+    workoutDate: "Date",
+    programDayId: "The planned day",
+    timeRangeValid: "The time",
+    exercises: "Exercises",
+};
 
-// Gym wifi can hang without ever failing. Give up after this long, so you get
-// a Retry button instead of waiting forever.
-const TIMEOUT_MS = 30_000;
-
-function send(path, options) {
-    return apiFetch(path, { ...options, signal: AbortSignal.timeout(TIMEOUT_MS) }).catch((err) => {
-        throw err.name === "TimeoutError"
-            ? new Error("The server didn't answer. Check your connection and try again.")
-            : new Error(describeFetchError(err));
-    });
+// Turns a 400 into an Error the logger can show and act on.
+function toFieldError(errors) {
+    const error = new Error(formatFieldErrors(errors, LABELS).join(" "));
+    const fields = Object.keys(errors);
+    // The day was deleted from the plan, or edited, since the workout started.
+    error.isDayMissing = fields.includes("programDayId");
+    error.isPlanChanged = fields.some((field) => field.endsWith(".plannedExerciseId"));
+    return error;
 }
 
-function isAlreadySaved(request) {
-    return send(`/api/workouts`)
-        .then((res) => {
-            if (!res.ok) throw new Error(`Server error: ${res.status}`);
-            return res.json();
-        })
-        .then((workouts) => workouts.some((workout) => isSameWorkout(workout, request)));
-}
-
-function post(request) {
-    return send(`/api/workouts`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(request),
-    }).then((res) => {
-        if (res.status === 201) return;
-        if (res.status !== 400) throw new Error(`Server error: ${res.status}`);
-        return res.json().then((errors) => {
-            const error = new Error(formatFieldErrors(errors, LABELS).join(" "));
-            // The day was deleted from the plan in the meantime.
-            error.isDayMissing = Boolean(errors.programDayId);
+// Resolves with the saved workout, rejects with a readable message.
+// Sending the same request again is always safe: the server knows its clientId
+// and answers 200 with the workout it already has, instead of 201. If you
+// changed something after that first save, the error has olderId, so the sheet
+// can offer to replace it.
+export function saveWorkout(request) {
+    return sendRequest(`/api/workouts`, jsonOptions("POST", request)).then((res) => {
+        if (res.status === 400) {
+            return res.json().then((errors) => {
+                throw toFieldError(errors);
+            });
+        }
+        if (!res.ok) throw new Error(`Server error: ${res.status}`);
+        return res.json().then((saved) => {
+            if (res.status === 201 || isSameWorkout(saved, request)) return saved;
+            const error = new Error(
+                "An earlier version of this workout was already saved. Replace it with this one?"
+            );
+            error.olderId = saved.id;
             throw error;
         });
     });
 }
 
-// Resolves when the workout is saved, rejects with a readable message.
-// wasSent: an earlier try may have reached the server even though its answer
-// got lost, so look for it first instead of logging the workout twice.
-export function saveWorkout(request, { wasSent }) {
-    if (!wasSent) return post(request);
-    return isAlreadySaved(request).then((isSaved) => (isSaved ? undefined : post(request)));
+// 404 counts as deleted: it's already gone.
+export function deleteWorkout(id) {
+    return sendRequest(`/api/workouts/${id}`, { method: "DELETE" }).then((res) => {
+        if (!res.ok && res.status !== 404) throw new Error(`Server error: ${res.status}`);
+    });
 }

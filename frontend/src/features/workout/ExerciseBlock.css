@@ -23,6 +23,27 @@
   font-variant-numeric: tabular-nums;
 }
 
+.exercise-block__actions {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  margin-right: calc(-1 * var(--s-3)); /* lines the dots up with the edge */
+}
+
+/* "Replaces Chest-supported row · Equipment busy" */
+.exercise-block__swap {
+  display: flex;
+  gap: var(--s-1);
+  color: var(--text-2);
+  font: var(--t-subhead);
+  overflow-wrap: anywhere;
+}
+
+.exercise-block__swap .icon {
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+
 /* The finished exercise, folded into one row. */
 .exercise-block__folded {
   display: flex;

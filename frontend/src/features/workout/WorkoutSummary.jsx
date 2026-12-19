@@ -1,38 +1,43 @@
+import Icon from "../../ui/Icon.jsx";
+import InlineError from "../../ui/InlineError.jsx";
 import ListGroup from "../../ui/ListGroup.jsx";
 import ListRow from "../../ui/ListRow.jsx";
 import SectionHeader from "../../ui/SectionHeader.jsx";
-import Icon from "../../ui/Icon.jsx";
+import StatRow from "../../ui/StatRow.jsx";
+import { formatDuration } from "./workoutLogic";
 import "./WorkoutSummary.css";
 
-// 3120 -> "52 min", 3840 -> "1 h 4 min"
-function formatDuration(totalSeconds) {
-    const minutes = Math.max(1, Math.round(totalSeconds / 60));
-    if (minutes < 60) return `${minutes} min`;
-    return `${Math.floor(minutes / 60)} h ${minutes % 60} min`;
-}
-
-function Stat({ label, value }) {
-    return (
-        <div className="workout-summary__stat">
-            <span className="workout-summary__value">{value}</span>
-            <span className="workout-summary__label">{label}</span>
-        </div>
-    );
-}
+const PLAN_MESSAGES = { saving: "Updating your plan", saved: "Your plan is updated" };
 
 // summary: { name, seconds, setCount, records: [{ id, exerciseName, weight, reps }] }
-export default function WorkoutSummary({ summary }) {
+// planUpdate: { status: "saving" | "saved" | "error", errorMsg } for the swaps
+// you made your plan, or null without any.
+export default function WorkoutSummary({ summary, planUpdate, onRetryPlan }) {
     return (
         <div className="workout-summary">
             <div>
                 <p className="workout-summary__saved">Saved</p>
                 <h3 className="workout-summary__name">{summary.name}</h3>
             </div>
-            <div className="workout-summary__stats">
-                <Stat label="Duration" value={formatDuration(summary.seconds)} />
-                <Stat label="Sets" value={summary.setCount} />
-                <Stat label="PRs" value={summary.records.length} />
-            </div>
+            <StatRow
+                stats={[
+                    { label: "Duration", value: formatDuration(summary.seconds) ?? "–" },
+                    { label: "Sets", value: summary.setCount },
+                    { label: "PRs", value: summary.records.length },
+                ]}
+            />
+            {planUpdate && (
+                <ListGroup>
+                    {planUpdate.status === "error" ? (
+                        <InlineError
+                            message={`Saved your workout, but couldn't update the plan. ${planUpdate.errorMsg}`}
+                            onRetry={onRetryPlan}
+                        />
+                    ) : (
+                        <ListRow title={PLAN_MESSAGES[planUpdate.status]} role="status" />
+                    )}
+                </ListGroup>
+            )}
             {summary.records.length > 0 && (
                 <div>
                     <SectionHeader>Personal records</SectionHeader>

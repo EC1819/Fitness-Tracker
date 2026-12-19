@@ -1,7 +1,7 @@
 import Icon from "./Icon.jsx";
 import "./Button.css";
 
-// variant: "filled" | "tinted" | "plain" | "destructive"
+// variant: "filled" | "tinted" | "plain" | "destructive" | "destructive-plain"
 // size:    "large" | "regular" | "small"
 // An icon-only button (no children) needs an aria-label.
 // type defaults to "button" so it never submits a form by accident.

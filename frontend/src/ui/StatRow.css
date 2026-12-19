@@ -1,0 +1,23 @@
+.stat-row {
+  display: grid;
+  grid-template-columns: repeat(3, auto);
+  justify-content: space-between;
+  gap: var(--s-4);
+}
+
+.stat-row__stat {
+  display: flex;
+  flex-direction: column;
+}
+
+.stat-row__value {
+  color: var(--text-1);
+  font: var(--t-title2);
+  font-family: var(--font-rounded);
+  font-variant-numeric: tabular-nums;
+}
+
+.stat-row__label {
+  color: var(--text-2);
+  font: var(--t-footnote);
+}

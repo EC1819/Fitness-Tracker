@@ -6,7 +6,18 @@ import { isValidReps, isValidRir, isValidWeight, parseNumber } from "./workoutLo
 
 // One line of the set table. previous is last time's same set, or undefined.
 // suggestion is what blank cells show in grey and what the tick accepts.
-export default function SetRow({ set, number, previous, suggestion, record, onChange, onComplete, onReopen }) {
+// doneAs: the exercise's old name, when this set was done before a swap.
+export default function SetRow({
+    set,
+    number,
+    previous,
+    suggestion,
+    record,
+    doneAs,
+    onChange,
+    onComplete,
+    onReopen,
+}) {
     const [isTried, setIsTried] = useState(false);
 
     const weight = parseNumber(set.weight === "" ? (suggestion.weight ?? "") : set.weight);
@@ -19,6 +30,8 @@ export default function SetRow({ set, number, previous, suggestion, record, onCh
     const isRirBad = isTried && !isValidRir(set.rir);
 
     const previousText = previous ? `${previous.weightLbs} × ${previous.reps}` : "—";
+
+    const doneAsNote = doneAs && <p className="set-table__note">Logged as {doneAs}</p>;
 
     function handleComplete() {
         if (!isValidWeight(weight) || !isValidReps(reps) || !isValidRir(set.rir)) {
@@ -45,6 +58,7 @@ export default function SetRow({ set, number, previous, suggestion, record, onCh
                     <span className="set-table__value">{set.rir || "–"}</span>
                     <CheckButton checked label={`Undo set ${number}`} onClick={onReopen} />
                 </div>
+                {doneAsNote}
                 {record && (
                     <div className="set-table__note" role="status">
                         <RecordNote record={record} set={set} />
@@ -99,6 +113,7 @@ export default function SetRow({ set, number, previous, suggestion, record, onCh
                 />
                 <CheckButton checked={false} label={`Complete set ${number}`} onClick={handleComplete} />
             </div>
+            {doneAsNote}
             {(isWeightBad || isRepsBad || isRirBad) && (
                 <p className="set-table__note set-table__note--error" role="alert">
                     {isWeightBad

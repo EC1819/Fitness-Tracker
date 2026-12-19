@@ -1,0 +1,44 @@
+.workout-detail {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-6);
+}
+
+.workout-detail__exercise {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-height: var(--row-min);
+  padding: var(--s-3) var(--s-4);
+  overflow-wrap: anywhere;
+}
+
+.workout-detail__name {
+  color: var(--text-1);
+  font: var(--t-headline);
+}
+
+/* A skip is stated in grey: neither done nor failed. */
+.workout-detail__exercise--skipped .workout-detail__name {
+  color: var(--text-2);
+}
+
+.workout-detail__sets {
+  color: var(--text-1);
+  font: var(--t-subhead);
+  font-variant-numeric: tabular-nums;
+}
+
+.workout-detail__line {
+  color: var(--text-2);
+  font: var(--t-footnote);
+}
+
+/* pre-wrap keeps the line breaks you typed. */
+.workout-detail__notes {
+  padding: 0 var(--s-4);
+  color: var(--text-1);
+  font: var(--t-body);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}

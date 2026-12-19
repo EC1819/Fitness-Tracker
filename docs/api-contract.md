@@ -1,7 +1,7 @@
 # API contract: what the frontend calls today
 
 This is the "must keep working" checklist for the redesign. It lists every API call in `frontend/src`
-(29 calls, 20 different method + path pairs). After a screen is rebuilt, check that its calls below still send the same
+(35 calls, 25 different method + path pairs). After a screen is rebuilt, check that its calls below still send the same
 method, path and body, and still handle the same statuses.
 
 To find the calls again: search `frontend/src` for `apiFetch(`, `useApi(` and `sendRequest(`. `useApi`
@@ -37,8 +37,8 @@ These live in `frontend/src/api.js`, which the redesign does not change.
 | 12 | `GET` | `/api/metrics` | none | `features/body/MeasurementsSection.jsx` | Progress |
 | 13 | `GET` | `/api/workouts` | none | `screens/WorkoutsScreen.jsx` | Strength |
 | 14 | `POST` | `/api/workouts` | yes | `components/WorkoutForm.jsx` | Strength (add popup) |
-| 15 | `DELETE` | `/api/workouts/{id}` | none | `components/WorkoutCard.jsx` | Strength |
-| 16 | `GET` | `/api/workouts` | none | `features/workout/WorkoutLogger.jsx`, `saveWorkout.js` | Active workout |
+| 15 | `DELETE` | `/api/workouts/{id}` | none | `features/workout/saveWorkout.js` | Strength: workout details; Finish sheet, replacing an earlier save |
+| 16 | `GET` | `/api/workouts` | none | `features/workout/WorkoutLogger.jsx` | Active workout |
 | 17 | `GET` | `/api/exercises/best-sets` | none | `features/workout/WorkoutLogger.jsx` | Active workout |
 | 18 | `GET` | `/api/program` | none | `features/workout/WorkoutLogger.jsx` | Active workout |
 | 19 | `POST` | `/api/workouts` | yes | `features/workout/saveWorkout.js` | Active workout |
@@ -52,6 +52,12 @@ These live in `frontend/src/api.js`, which the redesign does not change.
 | 27 | `GET` | `/api/exercises/best-sets` | none | `features/body/PersonalRecords.jsx` | Progress: personal records |
 | 28 | `GET` | `/api/program/proposals?status=PROPOSED` | none | `screens/ProposalsScreen.jsx` | Plan changes |
 | 29 | `POST` | `/api/program/proposals/{id}/approve` and `/reject` | none | `screens/ProposalsScreen.jsx` | Plan changes |
+| 30 | `GET` | `/api/exercises/last-notes` | none | `features/workout/WorkoutLogger.jsx` | Active workout: "Last time" line |
+| 31 | `GET` | `/api/exercises/pinned-notes` | none | `features/workout/WorkoutLogger.jsx` | Active workout: pinned note |
+| 32 | `PUT` | `/api/exercises/pinned-notes` | yes | `features/workout/pinnedNotes.js` | Pinned note sheet |
+| 33 | `DELETE` | `/api/exercises/pinned-notes?exerciseName=` | none | `features/workout/pinnedNotes.js` | Pinned note sheet |
+| 34 | `GET` | `/api/program` | none | `features/workout/updatePlan.js` | After saving: "Make it my plan" |
+| 35 | `PUT` | `/api/program/days/{dayOfWeek}` | yes | `features/workout/updatePlan.js` | After saving: "Make it my plan" |
 
 ## Details
 
@@ -130,64 +136,127 @@ Response: `measurementDate`, `bodyFatPercentage`, `ffmi`.
 
 ### Workouts
 
-Response: a list, newest first, of `id`, `workoutDate`, `programDayId`, `notes` and `sets`. Each set has `id`,
-`exerciseName`, `setNumber`, `reps`, `weightLbs`, `repsLeft`. `programDayId` and `repsLeft` are `null` when they were left
-out.
+Response: a list, newest first, of `id`, `workoutDate`, `programDayId`, `notes`, `startedAt`, `finishedAt`,
+`exercises` and `sets`.
 
-- [ ] **13. `GET /api/workouts`** shows the full list. `[]` shows the empty message.
-- [ ] **14. `POST /api/workouts`**
+- Each exercise has `id`, `position`, `exerciseName`, `plannedExerciseId`, `plannedExerciseName`, `status` (`DONE` or
+  `SKIPPED`), `changeReason`, `note`, `tags` and its own `sets`.
+- Each set has `id`, `exerciseName`, `setNumber`, `reps`, `weightLbs` and `repsLeft`. The flat `sets` list holds the same
+  sets again.
+- Times, `programDayId` and `repsLeft` are `null` when they were left out. `plannedExerciseId` becomes `null` when the plan
+  is edited later; `plannedExerciseName` stays.
+
+- [ ] **13. `GET /api/workouts`** shows the history. `[]` shows the empty message.
+  - An exercise whose name differs from `plannedExerciseName` is a swap. Duration is `finishedAt` minus `startedAt`.
+  - A workout without `exercises` is grouped from its `sets` (`exercisesOf` in `workoutLogic.js`).
+- [ ] **14. `POST /api/workouts`** from the manual form
 
   ```json
   {
     "workoutDate": "2026-03-02",
     "notes": null,
-    "sets": [
-      {"exerciseName": "Squat", "setNumber": 1, "reps": 5, "weightLbs": 225},
-      {"exerciseName": "Squat", "setNumber": 2, "reps": 5, "weightLbs": 225}
+    "exercises": [
+      {
+        "position": 1, "exerciseName": "Squat", "status": "DONE", "tags": [],
+        "sets": [
+          {"setNumber": 1, "reps": 5, "weightLbs": 225},
+          {"setNumber": 2, "reps": 5, "weightLbs": 225}
+        ]
+      }
     ]
   }
   ```
 
-  - Empty notes are sent as `null`.
-  - The form has one row per exercise with a number of sets. `rowsToSets` turns it into **one object per set**.
-    `setNumber` starts at 1 for each exercise and keeps counting if the same exercise is in two rows.
+  - Empty notes are sent as `null`. Each row of the form becomes one exercise (`rowsToExercises`).
   - `weightLbs` `0` means bodyweight.
-  - This form doesn't send the optional `programDayId` and `repsLeft`.
-  - 201 closes the popup, then call 13 runs again.
+  - This form doesn't send `clientId`, so it always answers 201. It closes the popup, then call 13 runs again.
   - 400 keeps the popup open and shows the field errors under the form.
 - [ ] **15. `DELETE /api/workouts/{id}`** asks for confirmation first and has no body.
-  - 204 runs call 13 again. Any other status shows an error on that card.
+  - 204 and 404 both count as deleted and run call 13 again. Any other status shows an error with Retry.
+  - The Finish sheet also uses it: when an earlier version of the workout was already saved, "Replace" deletes that one
+    first and then runs call 19.
 
 ### Active workout
 
-Everything you log is kept in `localStorage` (key `ft_workout_draft`) until call 19 succeeds. If calls 16 to 18 fail,
-logging still works.
+Everything you log is kept in `localStorage` (key `ft_workout_draft`, version 2) until call 19 succeeds. A version 1 draft
+is upgraded when it's loaded. If calls 16 to 18, 30 or 31 fail, logging still works.
 
-- [ ] **16. `GET /api/workouts`** gives the "Previous" column, the grey suggestions, the exercise names and the PR check.
-  - It also runs before call 19 when an earlier try may have reached the server. If the workout is already there, it
-    isn't sent again.
+- [ ] **16. `GET /api/workouts`** gives the "Previous" column, the grey suggestions, the exercise names, "Recent" in the
+  Replace sheet and the PR check.
 - [ ] **17. `GET /api/exercises/best-sets`** is for the PR check. It returns the heaviest set, which isn't always the best
   estimated 1RM, so the PR check also uses call 16.
-- [ ] **18. `GET /api/program`** adds the planned exercise names to "Add exercise".
+- [ ] **18. `GET /api/program`** adds the planned names and alternatives to the search, fills "Your alternatives", and gives
+  the current `plannedExerciseId` of each slot (by id, then by name).
 - [ ] **19. `POST /api/workouts`**
 
   ```json
   {
+    "clientId": "5f0c1a52-6f0e-4c83-9d1b-1f3a8f3f7f10",
     "workoutDate": "2027-01-07",
     "programDayId": 4,
-    "notes": null,
-    "sets": [
-      {"exerciseName": "Hack squat", "setNumber": 1, "reps": 12, "weightLbs": 135, "repsLeft": 1},
-      {"exerciseName": "Hack squat", "setNumber": 2, "reps": 10, "weightLbs": 135, "repsLeft": null}
+    "startedAt": "2027-01-07T22:15:00.000Z",
+    "finishedAt": "2027-01-07T23:13:00.000Z",
+    "notes": "Busy gym",
+    "exercises": [
+      {
+        "position": 1, "exerciseName": "Dumbbell row", "plannedExerciseId": 12, "status": "DONE",
+        "changeReason": "EQUIPMENT_BUSY", "note": "Grip gave out", "tags": ["straps", "pain:wrist"],
+        "sets": [{"setNumber": 1, "reps": 12, "weightLbs": 60, "repsLeft": 1}]
+      },
+      {
+        "position": 2, "exerciseName": "Leg curl", "plannedExerciseId": 13, "status": "SKIPPED",
+        "changeReason": "EQUIPMENT_UNAVAILABLE", "note": null, "tags": [], "sets": []
+      }
     ]
   }
   ```
 
-  - Only completed sets are sent. `workoutDate` is the phone's local date when the workout **started**.
-  - `repsLeft` is reps in reserve, 0 or more, or `null` when left blank.
-  - 201 deletes the draft, shows the summary and reloads the current screen.
-  - 400 with `{"programDayId": "does not exist"}` means the day was deleted from the plan. Retry sends `null` instead.
+  - Only completed sets are sent. An exercise with none is left out, unless it was skipped. Positions are 1 to n in the
+    order on screen. `workoutDate` is the phone's local date when the workout **started**.
+  - When an exercise was replaced after some sets, those sets are sent as their own exercise under the old name. Both have
+    the same `plannedExerciseId`.
+  - `changeReason` is `EQUIPMENT_BUSY`, `EQUIPMENT_UNAVAILABLE`, `PAIN`, `PREFERENCE`, `OTHER` or `null`. The tags are in
+    `features/workout/exerciseTags.js`.
+  - 201 and 200 both mean saved. 200 means this `clientId` was saved before, so a retry never makes a second workout. Both
+    delete the draft, show the summary and reload the current screen.
+  - After a 200 the saved workout is compared with what was sent. If you changed something in between, the sheet offers to
+    replace the saved one (call 15, then 19 again).
+  - 400 with `programDayId` means the day was deleted from the plan. Retry sends `null` instead.
+  - 400 with `exercises[n].plannedExerciseId` means the day was edited during the workout, which gives its exercises new
+    ids. Call 18 runs again and Retry looks them up by name.
   - Any other failure, or no answer within 30 seconds, keeps the draft and shows an error with Retry.
+- [ ] **30. `GET /api/exercises/last-notes`** gives `exerciseName`, `workoutDate`, `note` (or `null`) and `tags`: the newest
+  noted session per exercise. If it fails, the line is just missing.
+- [ ] **31. `GET /api/exercises/pinned-notes`** gives `exerciseName`, `note` and `updatedAt`. If it fails, the line is
+  missing and the pinned note sheet shows the error, because saving without seeing the old note could wipe it.
+- [ ] **32. `PUT /api/exercises/pinned-notes`**
+
+  ```json
+  {"exerciseName": "Dumbbell row", "note": "Seat 4, pins at 6"}
+  ```
+
+  - Saved right away, not with the workout. 200 closes the sheet and runs call 31 again. Anything else shows an error and
+    keeps the text.
+- [ ] **33. `DELETE /api/exercises/pinned-notes?exerciseName=Dumbbell%20row`** clears it. 204 and 404 both count.
+- [ ] **34. `GET /api/program`** runs after call 19 when a swap is set to "Make it my plan", so the newest plan is changed.
+- [ ] **35. `PUT /api/program/days/4`** sends the whole day back, without ids, with all swaps in it. The backend records it
+  as my own approved change.
+
+  ```json
+  {
+    "sessionType": "LIFT", "name": "Pull + hinge", "location": "Marino", "startTime": "17:15:00",
+    "exercises": [
+      {
+        "position": 1, "exerciseName": "Dumbbell row", "sets": 3, "repMin": 8, "repMax": 12, "rirMin": 1, "rirMax": 2,
+        "startWeightLbs": null, "alternatives": ["Chest-supported row", "Cable row"]
+      }
+    ]
+  }
+  ```
+
+  - The old name becomes the first alternative, at most 5 stay, and `startWeightLbs` is cleared because it was meant for
+    the old exercise.
+  - If call 34 or 35 fails, the workout is still saved. The summary shows the error with Retry, which is safe to repeat.
 
 ### Climbing
 
@@ -243,12 +312,11 @@ Response: a list, newest first, of `id`, `sessionDate`, `gym`, `durationMinutes`
 
 ## Not called yet
 
-Editing the plan, change history and the climbing reports (`/api/climbs/...`) exist in the backend (`docs/design-v2.md` §6), but no screen uses them yet. Add a row here
+A plan editor, change history and the climbing reports (`/api/climbs/...`) exist in the backend (`docs/design-v2.md` §6), but no screen uses them yet. Add a row here
 when one does.
 
 ## Missing from the backend
 
-- A workout has no duration. It's shown once in the summary and then lost.
 - There is no "weeks on plan" streak.
 - There is no list of check-ins over a date range, only one week per request, so there is no bodyweight chart.
 - A proposal that went stale can't be refreshed. It stays `PROPOSED` until it's rejected.

@@ -1,0 +1,42 @@
+.exercise-notes {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-2);
+  margin-top: var(--s-1);
+}
+
+.exercise-notes__line {
+  color: var(--text-2);
+  font: var(--t-footnote);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.exercise-notes__label {
+  font-weight: 600;
+}
+
+/* The glyph stays next to the first line of a long note. */
+.exercise-notes__pinned {
+  display: flex;
+  gap: var(--s-1);
+  font: var(--t-subhead);
+}
+
+.exercise-notes__pinned .icon {
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+
+.exercise-notes__today {
+  color: var(--text-1);
+  font: var(--t-subhead);
+  white-space: pre-wrap;
+}
+
+.exercise-notes__tags {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-3);
+  margin-top: var(--s-1);
+}

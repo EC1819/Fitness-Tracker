@@ -29,6 +29,16 @@ export function formatFriendlyDate(isoDateString, { includeYear = true } = {}) {
     });
 }
 
+// "Jan 4", or "Jan 4, 2026" for another year than this one.
+export function formatShortDate(isoDateString) {
+    const isThisYear = isoDateString.slice(0, 4) === todayIso().slice(0, 4);
+    return parseIsoDate(isoDateString).toLocaleDateString(undefined, {
+        month: "short",
+        day: "numeric",
+        ...(isThisYear ? {} : { year: "numeric" }),
+    });
+}
+
 // "Thursday, January 7"
 export function formatLongDate(isoDateString) {
     return parseIsoDate(isoDateString).toLocaleDateString(undefined, {

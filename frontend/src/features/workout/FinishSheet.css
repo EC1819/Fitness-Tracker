@@ -1,0 +1,25 @@
+.finish-sheet__footer {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-2);
+}
+
+/* One swap: what changed, then what to do with it. */
+.finish-sheet__swap {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-3);
+  padding: var(--s-3) var(--s-4) var(--s-4);
+}
+
+.finish-sheet__name {
+  color: var(--text-1);
+  font: var(--t-body);
+  overflow-wrap: anywhere;
+}
+
+.finish-sheet__detail {
+  color: var(--text-2);
+  font: var(--t-footnote);
+  overflow-wrap: anywhere;
+}

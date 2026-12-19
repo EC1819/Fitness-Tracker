@@ -1,0 +1,53 @@
+/* The 12px between rows keeps the 44px tap areas from overlapping. */
+.chip-group {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-3) var(--s-2);
+}
+
+/* 16px is half the height, which makes the ends round. */
+.chip-group .chip-group__chip {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-1);
+  min-height: 32px;
+  margin: 0;
+  padding: 0 var(--s-3);
+  border: 1px solid var(--separator-opaque);
+  border-radius: 16px;
+  background: none;
+  color: var(--text-1);
+  font: var(--t-subhead);
+  white-space: nowrap;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+}
+
+/* Grows the tap area from 32px to 44px. -7px because the border counts too. */
+.chip-group__chip::after {
+  content: '';
+  position: absolute;
+  inset: -7px 0;
+}
+
+.chip-group .chip-group__chip:active {
+  opacity: 0.7;
+}
+
+.chip-group .chip-group__chip:focus-visible {
+  outline: 2px solid var(--blue-500);
+  outline-offset: 2px;
+}
+
+.chip-group--neutral .chip-group__chip--on {
+  border-color: var(--surface-3);
+  background: var(--surface-3);
+}
+
+.chip-group--accent .chip-group__chip--on {
+  border-color: transparent;
+  background: var(--blue-tint);
+  color: var(--blue-300);
+}

@@ -25,6 +25,12 @@
   background: var(--surface-2);
 }
 
+.list-row__content:disabled {
+  background: none;
+  color: var(--text-3);
+  cursor: default;
+}
+
 /* The group clips its corners, so the ring is drawn inside the row. */
 .list-row__content--tappable:focus-visible {
   outline: 2px solid var(--blue-500);

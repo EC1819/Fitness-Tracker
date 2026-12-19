@@ -3,13 +3,12 @@ import { apiFetch } from "../api";
 import { todayIso } from "../dateUtils";
 import { formatFieldErrors, describeFetchError } from "../errorMessages";
 import { requiredError, positiveError } from "../formValidation";
-import { exerciseNameKey } from "../exerciseNames";
 import ErrorMessage from "./ErrorMessage.jsx";
 import ExerciseRow from "./ExerciseRow.jsx";
 
 const LABELS = {
     workoutDate: "Date",
-    sets: { _self: "Exercises" },
+    exercises: { _self: "Exercises", exerciseName: "name" },
 };
 
 const ROW_LABELS = {
@@ -29,37 +28,26 @@ function newRow() {
     };
 }
 
-function rowsToSets(rows) {
-    const sets = [];
-    const setCountByExercise = new Map();
-    const nameByExercise = new Map();
-    for (const row of rows) {
-        const setsCount = Number(row.setsCount);
-        const key = exerciseNameKey(row.exerciseName);
-        if (!nameByExercise.has(key)) {
-            nameByExercise.set(key, row.exerciseName.trim());
-        }
-        const exerciseName = nameByExercise.get(key);
-        let setNumber = setCountByExercise.get(key) ?? 0;
-        for (let i = 0; i < setsCount; i++) {
-            setNumber++;
-            sets.push({
-                exerciseName,
-                setNumber,
-                reps: Number(row.reps),
-                weightLbs: Number(row.weightLbs),
-            });
-        }
-        setCountByExercise.set(key, setNumber);
-    }
-    return sets;
+// Each row becomes one exercise, with the same set repeated.
+function rowsToExercises(rows) {
+    return rows.map((row, rowIndex) => ({
+        position: rowIndex + 1,
+        exerciseName: row.exerciseName.trim(),
+        status: "DONE",
+        tags: [],
+        sets: Array.from({ length: Number(row.setsCount) }, (_, setIndex) => ({
+            setNumber: setIndex + 1,
+            reps: Number(row.reps),
+            weightLbs: Number(row.weightLbs),
+        })),
+    }));
 }
 
 function validateTopLevel(workoutDate, rows) {
     const errors = {};
     const dateError = requiredError(workoutDate);
     if (dateError) errors.workoutDate = dateError;
-    if (rows.length === 0) errors.sets = "must not be empty";
+    if (rows.length === 0) errors.exercises = "must not be empty";
     return errors;
 }
 
@@ -129,7 +117,7 @@ export default function WorkoutForm({ onSaved, onCancel }) {
             body: JSON.stringify({
                 workoutDate,
                 notes: notes === "" ? null : notes,
-                sets: rowsToSets(rows),
+                exercises: rowsToExercises(rows),
             }),
         })
             .then((res) => {

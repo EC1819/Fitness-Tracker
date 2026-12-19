@@ -15,30 +15,6 @@
   font: var(--t-title1);
 }
 
-.workout-summary__stats {
-  display: grid;
-  grid-template-columns: repeat(3, auto);
-  justify-content: space-between;
-  gap: var(--s-4);
-}
-
-.workout-summary__stat {
-  display: flex;
-  flex-direction: column;
-}
-
-.workout-summary__value {
-  color: var(--text-1);
-  font: var(--t-title2);
-  font-family: var(--font-rounded);
-  font-variant-numeric: tabular-nums;
-}
-
-.workout-summary__label {
-  color: var(--text-2);
-  font: var(--t-footnote);
-}
-
 .workout-summary__record {
   display: inline-flex;
   align-items: center;

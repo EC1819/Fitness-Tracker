@@ -10,8 +10,16 @@
   gap: var(--s-4);
 }
 
-.active-workout__footer {
+/* Wider gaps than __stack: between sections instead of between controls. */
+.active-workout__sections {
   display: flex;
   flex-direction: column;
-  gap: var(--s-2);
+  gap: var(--s-6);
 }
+
+.active-workout__footnote {
+  color: var(--text-2);
+  font: var(--t-footnote);
+  overflow-wrap: anywhere;
+}
+
