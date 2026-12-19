@@ -1,0 +1,861 @@
+### My real co-op plan (from program.md, Dec 15, 2026).
+### Run auth.http first (it saves {{token}}). Each PUT replaces that whole day, so running a part twice is safe.
+### PART A: ramp-up, now to Dec 27: 2 sets per exercise, about 3 reps left. Run it now.
+### PART B: full plan from Dec 28: run it on Dec 28. It's recorded as your own plan change.
+### Thursday is at Marino until the co-op starts; change "Marino" to "SharkNinja gym" in Part B's Thursday on Jan 11
+### (or edit it in the app later).
+### To load it into the live site after deploying, change host to your Render backend URL and log in there first.
+
+@host = http://localhost:8080
+
+### ================= PART A: ramp-up (run now) =================
+
+### A: Monday
+PUT {{host}}/api/program/days/1
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "sessionType": "LIFT",
+  "name": "Lift 1: legs + push",
+  "location": "Marino",
+  "startTime": "17:15",
+  "exercises": [
+    {
+      "position": 1,
+      "exerciseName": "Hack squat",
+      "sets": 2,
+      "repMin": 6,
+      "repMax": 10,
+      "rirMin": 3,
+      "rirMax": 3,
+      "startWeightLbs": null,
+      "alternatives": [
+        "Back squat",
+        "Angled leg press"
+      ]
+    },
+    {
+      "position": 2,
+      "exerciseName": "Plate-loaded incline press",
+      "sets": 2,
+      "repMin": 8,
+      "repMax": 12,
+      "rirMin": 3,
+      "rirMax": 3,
+      "startWeightLbs": 70,
+      "alternatives": [
+        "Incline dumbbell press"
+      ]
+    },
+    {
+      "position": 3,
+      "exerciseName": "Seated leg curl",
+      "sets": 2,
+      "repMin": 10,
+      "repMax": 15,
+      "rirMin": 3,
+      "rirMax": 3,
+      "startWeightLbs": 100,
+      "alternatives": []
+    },
+    {
+      "position": 4,
+      "exerciseName": "Leg extension",
+      "sets": 2,
+      "repMin": 12,
+      "repMax": 15,
+      "rirMin": 3,
+      "rirMax": 3,
+      "startWeightLbs": 120,
+      "alternatives": []
+    },
+    {
+      "position": 5,
+      "exerciseName": "Lateral raise machine",
+      "sets": 2,
+      "repMin": 12,
+      "repMax": 20,
+      "rirMin": 3,
+      "rirMax": 3,
+      "startWeightLbs": null,
+      "alternatives": [
+        "Single-arm cable lateral raise"
+      ]
+    },
+    {
+      "position": 6,
+      "exerciseName": "Rope pushdown",
+      "sets": 2,
+      "repMin": 10,
+      "repMax": 15,
+      "rirMin": 3,
+      "rirMax": 3,
+      "startWeightLbs": 40,
+      "alternatives": [
+        "Triceps pushdown, EZ-bar"
+      ]
+    },
+    {
+      "position": 7,
+      "exerciseName": "Kneeling cable crunch",
+      "sets": 2,
+      "repMin": 10,
+      "repMax": 15,
+      "rirMin": 3,
+      "rirMax": 3,
+      "startWeightLbs": 50,
+      "alternatives": []
+    },
+    {
+      "position": 8,
+      "exerciseName": "Reverse wrist curl",
+      "sets": 2,
+      "repMin": 20,
+      "repMax": 20,
+      "rirMin": 3,
+      "rirMax": 3,
+      "startWeightLbs": 10,
+      "alternatives": []
+    }
+  ]
+}
+
+> {%
+    client.test("Monday saved", function () {
+        client.assert(response.status === 200 || response.status === 201, "got " + response.status);
+    });
+%}
+
+### A: Tuesday
+PUT {{host}}/api/program/days/2
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "sessionType": "CLIMB",
+  "name": "Climb 1: projects + technique",
+  "location": "Brookline",
+  "startTime": "18:30",
+  "exercises": []
+}
+
+> {%
+    client.test("Tuesday saved", function () {
+        client.assert(response.status === 200 || response.status === 201, "got " + response.status);
+    });
+%}
+
+### A: Wednesday
+PUT {{host}}/api/program/days/3
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "sessionType": "REST",
+  "name": "Rest",
+  "location": null,
+  "startTime": null,
+  "exercises": []
+}
+
+> {%
+    client.test("Wednesday saved", function () {
+        client.assert(response.status === 200 || response.status === 201, "got " + response.status);
+    });
+%}
+
+### A: Thursday
+PUT {{host}}/api/program/days/4
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "sessionType": "LIFT",
+  "name": "Lift 2: pull + hinge",
+  "location": "Marino",
+  "startTime": "17:00",
+  "exercises": [
+    {
+      "position": 1,
+      "exerciseName": "Romanian deadlift",
+      "sets": 2,
+      "repMin": 8,
+      "repMax": 10,
+      "rirMin": 3,
+      "rirMax": 3,
+      "startWeightLbs": 135,
+      "alternatives": [
+        "Dumbbell Romanian deadlift"
+      ]
+    },
+    {
+      "position": 2,
+      "exerciseName": "Lat pulldown",
+      "sets": 2,
+      "repMin": 8,
+      "repMax": 12,
+      "rirMin": 3,
+      "rirMax": 3,
+      "startWeightLbs": 120,
+      "alternatives": [
+        "Assisted pull-up",
+        "Band-assisted pull-up"
+      ]
+    },
+    {
+      "position": 3,
+      "exerciseName": "Chest-supported row",
+      "sets": 2,
+      "repMin": 8,
+      "repMax": 12,
+      "rirMin": 3,
+      "rirMax": 3,
+      "startWeightLbs": 90,
+      "alternatives": [
+        "Chest-supported dumbbell row"
+      ]
+    },
+    {
+      "position": 4,
+      "exerciseName": "Rear-delt fly",
+      "sets": 2,
+      "repMin": 12,
+      "repMax": 20,
+      "rirMin": 3,
+      "rirMax": 3,
+      "startWeightLbs": 80,
+      "alternatives": [
+        "Reverse pec deck",
+        "Bent-over dumbbell raise"
+      ]
+    },
+    {
+      "position": 5,
+      "exerciseName": "EZ-bar curl",
+      "sets": 2,
+      "repMin": 8,
+      "repMax": 12,
+      "rirMin": 3,
+      "rirMax": 3,
+      "startWeightLbs": 50,
+      "alternatives": [
+        "Dumbbell curl"
+      ]
+    },
+    {
+      "position": 6,
+      "exerciseName": "Hanging knee raise",
+      "sets": 2,
+      "repMin": 10,
+      "repMax": 15,
+      "rirMin": 3,
+      "rirMax": 3,
+      "startWeightLbs": null,
+      "alternatives": [
+        "Lying leg raise"
+      ]
+    },
+    {
+      "position": 7,
+      "exerciseName": "Reverse wrist curl",
+      "sets": 2,
+      "repMin": 20,
+      "repMax": 20,
+      "rirMin": 3,
+      "rirMax": 3,
+      "startWeightLbs": 10,
+      "alternatives": []
+    }
+  ]
+}
+
+> {%
+    client.test("Thursday saved", function () {
+        client.assert(response.status === 200 || response.status === 201, "got " + response.status);
+    });
+%}
+
+### A: Friday
+PUT {{host}}/api/program/days/5
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "sessionType": "LIFT",
+  "name": "Lift 3: push + legs",
+  "location": "Marino",
+  "startTime": "17:15",
+  "exercises": [
+    {
+      "position": 1,
+      "exerciseName": "Bench press",
+      "sets": 2,
+      "repMin": 6,
+      "repMax": 10,
+      "rirMin": 3,
+      "rirMax": 3,
+      "startWeightLbs": 135,
+      "alternatives": []
+    },
+    {
+      "position": 2,
+      "exerciseName": "Seated dumbbell shoulder press",
+      "sets": 2,
+      "repMin": 8,
+      "repMax": 12,
+      "rirMin": 3,
+      "rirMax": 3,
+      "startWeightLbs": 35,
+      "alternatives": []
+    },
+    {
+      "position": 3,
+      "exerciseName": "Leg press",
+      "sets": 2,
+      "repMin": 10,
+      "repMax": 15,
+      "rirMin": 3,
+      "rirMax": 3,
+      "startWeightLbs": 360,
+      "alternatives": [
+        "Angled leg press"
+      ]
+    },
+    {
+      "position": 4,
+      "exerciseName": "Pec deck",
+      "sets": 2,
+      "repMin": 12,
+      "repMax": 15,
+      "rirMin": 3,
+      "rirMax": 3,
+      "startWeightLbs": null,
+      "alternatives": [
+        "Cable fly"
+      ]
+    },
+    {
+      "position": 5,
+      "exerciseName": "Single-arm cable lateral raise",
+      "sets": 2,
+      "repMin": 12,
+      "repMax": 20,
+      "rirMin": 3,
+      "rirMax": 3,
+      "startWeightLbs": 5,
+      "alternatives": []
+    },
+    {
+      "position": 6,
+      "exerciseName": "Overhead cable triceps extension",
+      "sets": 2,
+      "repMin": 10,
+      "repMax": 15,
+      "rirMin": 3,
+      "rirMax": 3,
+      "startWeightLbs": 30,
+      "alternatives": []
+    },
+    {
+      "position": 7,
+      "exerciseName": "Ab wheel rollout",
+      "sets": 2,
+      "repMin": 6,
+      "repMax": 12,
+      "rirMin": 3,
+      "rirMax": 3,
+      "startWeightLbs": null,
+      "alternatives": [
+        "Hanging knee raise",
+        "Plank"
+      ]
+    },
+    {
+      "position": 8,
+      "exerciseName": "Calf raise",
+      "sets": 2,
+      "repMin": 10,
+      "repMax": 15,
+      "rirMin": 3,
+      "rirMax": 3,
+      "startWeightLbs": 80,
+      "alternatives": []
+    }
+  ]
+}
+
+> {%
+    client.test("Friday saved", function () {
+        client.assert(response.status === 200 || response.status === 201, "got " + response.status);
+    });
+%}
+
+### A: Saturday
+PUT {{host}}/api/program/days/6
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "sessionType": "CLIMB",
+  "name": "Climb 2: flash, weak styles, auto-belays",
+  "location": "South Boston",
+  "startTime": "10:00",
+  "exercises": []
+}
+
+> {%
+    client.test("Saturday saved", function () {
+        client.assert(response.status === 200 || response.status === 201, "got " + response.status);
+    });
+%}
+
+### A: Sunday
+PUT {{host}}/api/program/days/7
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "sessionType": "REST",
+  "name": "Rest + weekly check-in",
+  "location": null,
+  "startTime": null,
+  "exercises": []
+}
+
+> {%
+    client.test("Sunday saved", function () {
+        client.assert(response.status === 200 || response.status === 201, "got " + response.status);
+    });
+%}
+
+### ================= PART B: full plan (run Dec 28) =================
+
+### B: Monday
+PUT {{host}}/api/program/days/1
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "sessionType": "LIFT",
+  "name": "Lift 1: legs + push",
+  "location": "Marino",
+  "startTime": "17:15",
+  "exercises": [
+    {
+      "position": 1,
+      "exerciseName": "Hack squat",
+      "sets": 3,
+      "repMin": 6,
+      "repMax": 10,
+      "rirMin": 1,
+      "rirMax": 2,
+      "startWeightLbs": null,
+      "alternatives": [
+        "Back squat",
+        "Angled leg press"
+      ]
+    },
+    {
+      "position": 2,
+      "exerciseName": "Plate-loaded incline press",
+      "sets": 3,
+      "repMin": 8,
+      "repMax": 12,
+      "rirMin": 1,
+      "rirMax": 2,
+      "startWeightLbs": 70,
+      "alternatives": [
+        "Incline dumbbell press"
+      ]
+    },
+    {
+      "position": 3,
+      "exerciseName": "Seated leg curl",
+      "sets": 3,
+      "repMin": 10,
+      "repMax": 15,
+      "rirMin": 0,
+      "rirMax": 1,
+      "startWeightLbs": 100,
+      "alternatives": []
+    },
+    {
+      "position": 4,
+      "exerciseName": "Leg extension",
+      "sets": 2,
+      "repMin": 12,
+      "repMax": 15,
+      "rirMin": 0,
+      "rirMax": 1,
+      "startWeightLbs": 120,
+      "alternatives": []
+    },
+    {
+      "position": 5,
+      "exerciseName": "Lateral raise machine",
+      "sets": 3,
+      "repMin": 12,
+      "repMax": 20,
+      "rirMin": 0,
+      "rirMax": 1,
+      "startWeightLbs": null,
+      "alternatives": [
+        "Single-arm cable lateral raise"
+      ]
+    },
+    {
+      "position": 6,
+      "exerciseName": "Rope pushdown",
+      "sets": 3,
+      "repMin": 10,
+      "repMax": 15,
+      "rirMin": 0,
+      "rirMax": 1,
+      "startWeightLbs": 40,
+      "alternatives": [
+        "Triceps pushdown, EZ-bar"
+      ]
+    },
+    {
+      "position": 7,
+      "exerciseName": "Kneeling cable crunch",
+      "sets": 3,
+      "repMin": 10,
+      "repMax": 15,
+      "rirMin": 1,
+      "rirMax": 2,
+      "startWeightLbs": 50,
+      "alternatives": []
+    },
+    {
+      "position": 8,
+      "exerciseName": "Reverse wrist curl",
+      "sets": 2,
+      "repMin": 20,
+      "repMax": 20,
+      "rirMin": 2,
+      "rirMax": 3,
+      "startWeightLbs": 10,
+      "alternatives": []
+    }
+  ]
+}
+
+> {%
+    client.test("Monday saved", function () {
+        client.assert(response.status === 200 || response.status === 201, "got " + response.status);
+    });
+%}
+
+### B: Tuesday
+PUT {{host}}/api/program/days/2
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "sessionType": "CLIMB",
+  "name": "Climb 1: projects + technique",
+  "location": "Brookline",
+  "startTime": "18:30",
+  "exercises": []
+}
+
+> {%
+    client.test("Tuesday saved", function () {
+        client.assert(response.status === 200 || response.status === 201, "got " + response.status);
+    });
+%}
+
+### B: Wednesday
+PUT {{host}}/api/program/days/3
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "sessionType": "REST",
+  "name": "Rest",
+  "location": null,
+  "startTime": null,
+  "exercises": []
+}
+
+> {%
+    client.test("Wednesday saved", function () {
+        client.assert(response.status === 200 || response.status === 201, "got " + response.status);
+    });
+%}
+
+### B: Thursday
+PUT {{host}}/api/program/days/4
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "sessionType": "LIFT",
+  "name": "Lift 2: pull + hinge",
+  "location": "Marino",
+  "startTime": "17:00",
+  "exercises": [
+    {
+      "position": 1,
+      "exerciseName": "Romanian deadlift",
+      "sets": 3,
+      "repMin": 8,
+      "repMax": 10,
+      "rirMin": 2,
+      "rirMax": 2,
+      "startWeightLbs": 135,
+      "alternatives": [
+        "Dumbbell Romanian deadlift"
+      ]
+    },
+    {
+      "position": 2,
+      "exerciseName": "Lat pulldown",
+      "sets": 3,
+      "repMin": 8,
+      "repMax": 12,
+      "rirMin": 1,
+      "rirMax": 2,
+      "startWeightLbs": 120,
+      "alternatives": [
+        "Assisted pull-up",
+        "Band-assisted pull-up"
+      ]
+    },
+    {
+      "position": 3,
+      "exerciseName": "Chest-supported row",
+      "sets": 3,
+      "repMin": 8,
+      "repMax": 12,
+      "rirMin": 1,
+      "rirMax": 2,
+      "startWeightLbs": 90,
+      "alternatives": [
+        "Chest-supported dumbbell row"
+      ]
+    },
+    {
+      "position": 4,
+      "exerciseName": "Rear-delt fly",
+      "sets": 2,
+      "repMin": 12,
+      "repMax": 20,
+      "rirMin": 0,
+      "rirMax": 1,
+      "startWeightLbs": 80,
+      "alternatives": [
+        "Reverse pec deck",
+        "Bent-over dumbbell raise"
+      ]
+    },
+    {
+      "position": 5,
+      "exerciseName": "EZ-bar curl",
+      "sets": 3,
+      "repMin": 8,
+      "repMax": 12,
+      "rirMin": 0,
+      "rirMax": 1,
+      "startWeightLbs": 50,
+      "alternatives": [
+        "Dumbbell curl"
+      ]
+    },
+    {
+      "position": 6,
+      "exerciseName": "Hanging knee raise",
+      "sets": 3,
+      "repMin": 10,
+      "repMax": 15,
+      "rirMin": 1,
+      "rirMax": 2,
+      "startWeightLbs": null,
+      "alternatives": [
+        "Lying leg raise"
+      ]
+    },
+    {
+      "position": 7,
+      "exerciseName": "Reverse wrist curl",
+      "sets": 2,
+      "repMin": 20,
+      "repMax": 20,
+      "rirMin": 2,
+      "rirMax": 3,
+      "startWeightLbs": 10,
+      "alternatives": []
+    }
+  ]
+}
+
+> {%
+    client.test("Thursday saved", function () {
+        client.assert(response.status === 200 || response.status === 201, "got " + response.status);
+    });
+%}
+
+### B: Friday
+PUT {{host}}/api/program/days/5
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "sessionType": "LIFT",
+  "name": "Lift 3: push + legs",
+  "location": "Marino",
+  "startTime": "17:15",
+  "exercises": [
+    {
+      "position": 1,
+      "exerciseName": "Bench press",
+      "sets": 3,
+      "repMin": 6,
+      "repMax": 10,
+      "rirMin": 1,
+      "rirMax": 2,
+      "startWeightLbs": 135,
+      "alternatives": []
+    },
+    {
+      "position": 2,
+      "exerciseName": "Seated dumbbell shoulder press",
+      "sets": 3,
+      "repMin": 8,
+      "repMax": 12,
+      "rirMin": 1,
+      "rirMax": 2,
+      "startWeightLbs": 35,
+      "alternatives": []
+    },
+    {
+      "position": 3,
+      "exerciseName": "Leg press",
+      "sets": 3,
+      "repMin": 10,
+      "repMax": 15,
+      "rirMin": 1,
+      "rirMax": 2,
+      "startWeightLbs": 360,
+      "alternatives": [
+        "Angled leg press"
+      ]
+    },
+    {
+      "position": 4,
+      "exerciseName": "Pec deck",
+      "sets": 2,
+      "repMin": 12,
+      "repMax": 15,
+      "rirMin": 0,
+      "rirMax": 1,
+      "startWeightLbs": null,
+      "alternatives": [
+        "Cable fly"
+      ]
+    },
+    {
+      "position": 5,
+      "exerciseName": "Single-arm cable lateral raise",
+      "sets": 3,
+      "repMin": 12,
+      "repMax": 20,
+      "rirMin": 0,
+      "rirMax": 1,
+      "startWeightLbs": 5,
+      "alternatives": []
+    },
+    {
+      "position": 6,
+      "exerciseName": "Overhead cable triceps extension",
+      "sets": 3,
+      "repMin": 10,
+      "repMax": 15,
+      "rirMin": 0,
+      "rirMax": 1,
+      "startWeightLbs": 30,
+      "alternatives": []
+    },
+    {
+      "position": 7,
+      "exerciseName": "Ab wheel rollout",
+      "sets": 3,
+      "repMin": 6,
+      "repMax": 12,
+      "rirMin": 1,
+      "rirMax": 2,
+      "startWeightLbs": null,
+      "alternatives": [
+        "Hanging knee raise",
+        "Plank"
+      ]
+    },
+    {
+      "position": 8,
+      "exerciseName": "Calf raise",
+      "sets": 2,
+      "repMin": 10,
+      "repMax": 15,
+      "rirMin": 0,
+      "rirMax": 1,
+      "startWeightLbs": 80,
+      "alternatives": []
+    }
+  ]
+}
+
+> {%
+    client.test("Friday saved", function () {
+        client.assert(response.status === 200 || response.status === 201, "got " + response.status);
+    });
+%}
+
+### B: Saturday
+PUT {{host}}/api/program/days/6
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "sessionType": "CLIMB",
+  "name": "Climb 2: flash, weak styles, auto-belays",
+  "location": "South Boston",
+  "startTime": "10:00",
+  "exercises": []
+}
+
+> {%
+    client.test("Saturday saved", function () {
+        client.assert(response.status === 200 || response.status === 201, "got " + response.status);
+    });
+%}
+
+### B: Sunday
+PUT {{host}}/api/program/days/7
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "sessionType": "REST",
+  "name": "Rest + weekly check-in",
+  "location": null,
+  "startTime": null,
+  "exercises": []
+}
+
+> {%
+    client.test("Sunday saved", function () {
+        client.assert(response.status === 200 || response.status === 201, "got " + response.status);
+    });
+%}
+
+### Check: the whole week
+GET {{host}}/api/program
+Authorization: Bearer {{token}}
+
+> {%
+    client.test("7 days loaded", function () {
+        client.assert(response.status === 200 && response.body.length === 7, "got " + response.body.length + " days");
+    });
+%}
