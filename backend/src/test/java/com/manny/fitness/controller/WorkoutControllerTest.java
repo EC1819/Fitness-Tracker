@@ -1,6 +1,7 @@
 package com.manny.fitness.controller;
 
 import com.manny.fitness.dto.ExerciseSetRequest;
+import com.manny.fitness.dto.WorkoutRequest;
 import com.manny.fitness.exception.GlobalExceptionHandler;
 import com.manny.fitness.exception.InvalidFieldException;
 import com.manny.fitness.model.ExerciseSet;
@@ -22,8 +23,6 @@ import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -64,18 +63,32 @@ class WorkoutControllerTest {
         return workout;
     }
 
-    @SuppressWarnings("unchecked")
-    private List<ExerciseSetRequest> setsPassedToTheService() {
-        ArgumentCaptor<List<ExerciseSetRequest>> captor = ArgumentCaptor.forClass(List.class);
-        verify(service).createWorkout(any(), any(), any(), captor.capture());
+    private static WorkoutService.SavedWorkout created(Workout workout) {
+        return new WorkoutService.SavedWorkout(workout, true);
+    }
+
+    private WorkoutRequest requestPassedToTheService() {
+        ArgumentCaptor<WorkoutRequest> captor = ArgumentCaptor.forClass(WorkoutRequest.class);
+        verify(service).createWorkout(captor.capture());
         return captor.getValue();
+    }
+
+    // A valid workout in the new form, around the given exercises.
+    private ResultActions postExercises(String exercises) throws Exception {
+        return postJson("{\"workoutDate\": \"2001-03-05\", \"exercises\": [" + exercises + "]}");
+    }
+
+    private static String done(int position, String extraFields) {
+        return """
+                {"position": %d, "exerciseName": "Row", "status": "DONE", %s
+                 "sets": [{"setNumber": 1, "reps": 8, "weightLbs": 135}]}""".formatted(position, extraFields);
     }
 
     // ---------- requests without the new fields ----------
 
     @Test
     void aRequestWithoutTheNewFieldsStillWorks() throws Exception {
-        when(service.createWorkout(any(), any(), any(), any())).thenReturn(workout(null, null));
+        when(service.createWorkout(any())).thenReturn(created(workout(null, null)));
 
         postJson("""
                 {"workoutDate": "2001-03-05", "notes": "Felt good",
@@ -89,15 +102,18 @@ class WorkoutControllerTest {
                 .andExpect(jsonPath("$.programDayId").isEmpty())
                 .andExpect(jsonPath("$.sets[0].repsLeft").isEmpty());
 
-        verify(service).createWorkout(eq(DAY), isNull(), eq("Felt good"), any());
-        assertEquals(List.of(new ExerciseSetRequest("Squat", 1, 8, BigDecimal.valueOf(185))), setsPassedToTheService());
+        assertEquals(new WorkoutRequest(null, DAY, null, null, null, "Felt good",
+                List.of(new ExerciseSetRequest("Squat", 1, 8, BigDecimal.valueOf(185))), null), requestPassedToTheService());
     }
 
     @Test
     void theOldRulesStillApply() throws Exception {
         postJson("{\"workoutDate\": \"2001-03-05\", \"sets\": []}")
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.sets").exists());
+                .andExpect(jsonPath("$.sets").value("must not be empty"));
+        postJson("{\"workoutDate\": \"2001-03-05\"}")
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.sets").value("must not be empty"));
         postJson("""
                 {"sets": [{"exerciseName": "", "setNumber": 1, "reps": 0, "weightLbs": -1}]}""")
                 .andExpect(status().isBadRequest())
@@ -115,7 +131,7 @@ class WorkoutControllerTest {
     void theNewFieldsReachTheServiceAndComeBack() throws Exception {
         ProgramDay day = new ProgramDay(1, SessionType.LIFT, "Legs", null, null);
         ReflectionTestUtils.setField(day, "id", 3L);
-        when(service.createWorkout(any(), any(), any(), any())).thenReturn(workout(day, 2));
+        when(service.createWorkout(any())).thenReturn(created(workout(day, 2)));
 
         postJson("""
                 {"workoutDate": "2001-03-05", "programDayId": 3,
@@ -124,13 +140,14 @@ class WorkoutControllerTest {
                 .andExpect(jsonPath("$.programDayId").value(3))
                 .andExpect(jsonPath("$.sets[0].repsLeft").value(2));
 
-        verify(service).createWorkout(eq(DAY), eq(3L), isNull(), any());
-        assertEquals(2, setsPassedToTheService().get(0).repsLeft());
+        WorkoutRequest request = requestPassedToTheService();
+        assertEquals(3L, request.programDayId());
+        assertEquals(2, request.sets().get(0).repsLeft());
     }
 
     @Test
     void aProgramDayThatDoesNotExistIs400AndNamesTheField() throws Exception {
-        when(service.createWorkout(any(), any(), any(), any()))
+        when(service.createWorkout(any()))
                 .thenThrow(new InvalidFieldException("programDayId", "does not exist"));
 
         postJson("""
@@ -142,7 +159,7 @@ class WorkoutControllerTest {
 
     @Test
     void repsLeftMayBeZeroOrNullButNotNegative() throws Exception {
-        when(service.createWorkout(any(), any(), any(), any())).thenReturn(workout(null, 0));
+        when(service.createWorkout(any())).thenReturn(created(workout(null, 0)));
 
         postJson(bodyWithRepsLeft("-1"))
                 .andExpect(status().isBadRequest())
@@ -165,5 +182,76 @@ class WorkoutControllerTest {
                 .andExpect(jsonPath("$[0].sets[0].repsLeft").value(1))
                 .andExpect(jsonPath("$[1].programDayId").isEmpty())
                 .andExpect(jsonPath("$[1].sets[0].repsLeft").isEmpty());
+    }
+
+    // ---------- the new form: exercises ----------
+
+    @Test
+    void aWorkoutThatWasAlreadySavedIs200() throws Exception {
+        when(service.createWorkout(any())).thenReturn(new WorkoutService.SavedWorkout(workout(null, null), false));
+
+        postJson(bodyWithRepsLeft("1")).andExpect(status().isOk()).andExpect(jsonPath("$.id").value(7));
+    }
+
+    @Test
+    void aValidNewFormReachesTheService() throws Exception {
+        when(service.createWorkout(any())).thenReturn(created(workout(null, null)));
+
+        postExercises(done(1, "\"tags\": [\"belt\", \"pain:low_back\"], \"changeReason\": \"PAIN\",") + """
+                , {"position": 2, "exerciseName": "Curl", "status": "SKIPPED"}""")
+                .andExpect(status().isCreated());
+
+        WorkoutRequest request = requestPassedToTheService();
+        assertEquals(List.of("belt", "pain:low_back"), request.exercises().get(0).tags());
+        assertEquals(List.of(), request.exercises().get(1).sets());
+    }
+
+    private void assertRefused(String exercises, String field) throws Exception {
+        postExercises(exercises).andExpect(status().isBadRequest()).andExpect(jsonPath("$['" + field + "']").exists());
+    }
+
+    @Test
+    void theRulesForExercisesNameTheWrongField() throws Exception {
+        String skipped = "{\"position\": 2, \"exerciseName\": \"Curl\", \"status\": \"SKIPPED\"%s}";
+        String oneSet = ", \"sets\": [{\"setNumber\": 1, \"reps\": 8, \"weightLbs\": 30}]";
+
+        assertRefused(done(0, ""), "exercises[0].position");
+        assertRefused(done(1, "") + "," + done(1, ""), "positionsUnique");
+        assertRefused(done(1, "") + "," + skipped.formatted(oneSet), "exercises[1].setCountValid");
+        assertRefused(done(1, "") + ", {\"position\": 2, \"exerciseName\": \"Curl\", \"status\": \"DONE\"}",
+                "exercises[1].setCountValid");
+        assertRefused(skipped.formatted(""), "exercises");
+        assertRefused(done(1, "\"tags\": [\"belt\", \"gloves\"],"), "exercises[0].tags[1]");
+        assertRefused("{\"position\": 1, \"exerciseName\": \" \"" + oneSet + "}", "exercises[0].exerciseName");
+        assertRefused("{\"position\": 1, \"exerciseName\": \"Row\"" + oneSet + "}", "exercises[0].status");
+        verifyNoInteractions(service);
+    }
+
+    @Test
+    void setsAndExercisesTogetherAre400() throws Exception {
+        postJson("""
+                {"workoutDate": "2001-03-05",
+                 "sets": [{"exerciseName": "Squat", "setNumber": 1, "reps": 8, "weightLbs": 185}],
+                 "exercises": [%s]}""".formatted(done(1, "")))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.exercises").exists());
+    }
+
+    // Like an unknown sessionType: the JSON can't be read, so the answer is 400 without a field name.
+    @Test
+    void anUnknownStatusOrReasonIs400() throws Exception {
+        postExercises(done(1, "\"changeReason\": \"LAZY\",")).andExpect(status().isBadRequest());
+        postExercises("{\"position\": 1, \"exerciseName\": \"Row\", \"status\": \"MAYBE\"}")
+                .andExpect(status().isBadRequest());
+        verifyNoInteractions(service);
+    }
+
+    @Test
+    void finishingBeforeStartingIs400() throws Exception {
+        postJson("""
+                {"workoutDate": "2001-03-05", "startedAt": "2001-03-05T18:00:00Z", "finishedAt": "2001-03-05T17:00:00Z",
+                 "sets": [{"exerciseName": "Squat", "setNumber": 1, "reps": 8, "weightLbs": 185}]}""")
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.timeRangeValid").exists());
     }
 }

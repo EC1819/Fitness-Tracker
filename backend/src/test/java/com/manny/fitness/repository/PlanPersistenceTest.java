@@ -1,6 +1,7 @@
 package com.manny.fitness.repository;
 
 import com.manny.fitness.dto.ExerciseSetRequest;
+import com.manny.fitness.dto.WorkoutRequest;
 import com.manny.fitness.model.ExerciseSet;
 import com.manny.fitness.model.PlannedExercise;
 import com.manny.fitness.model.ProgramDay;
@@ -63,8 +64,8 @@ class PlanPersistenceTest {
 
     @Test
     void aWorkoutWithoutAPlanIsSavedAndReadWithNulls() {
-        Long id = workoutService.createWorkout(LocalDate.of(2026, 12, 14), "unplanned",
-                List.of(new ExerciseSetRequest("Bench", 1, 8, BigDecimal.valueOf(135)))).getId();
+        Long id = workoutService.createWorkout(new WorkoutRequest(null, LocalDate.of(2026, 12, 14), null, null, null,
+                "unplanned", List.of(new ExerciseSetRequest("Bench", 1, 8, BigDecimal.valueOf(135))), null)).workout().getId();
 
         Workout found = workoutService.getWorkoutById(id).orElseThrow();
 
@@ -85,8 +86,9 @@ class PlanPersistenceTest {
         assertEquals(2, found.getSets().get(0).getRepsLeft());
     }
 
+    // One for the exercises and one for the sets, however many workouts there are.
     @Test
-    void listingWorkoutsUsesOneStatement() {
+    void listingWorkoutsUsesTwoStatements() {
         ProgramDay monday = programDayRepository.save(new ProgramDay(1, SessionType.LIFT, "Legs", null, null));
         ProgramDay friday = programDayRepository.save(new ProgramDay(5, SessionType.LIFT, "Pull", null, null));
         workoutRepository.save(plannedWorkout(monday, 1));
@@ -100,7 +102,7 @@ class PlanPersistenceTest {
             assertNotNull(workout.getProgramDay().getName());
             assertEquals(1, workout.getSets().size());
         });
-        assertEquals(1, statistics.getPrepareStatementCount());
+        assertEquals(2, statistics.getPrepareStatementCount());
     }
 
     @Test

@@ -2,7 +2,6 @@ package com.manny.fitness.controller;
 
 import com.manny.fitness.dto.WorkoutRequest;
 import com.manny.fitness.dto.WorkoutResponse;
-import com.manny.fitness.model.Workout;
 import com.manny.fitness.service.WorkoutService;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
@@ -21,11 +20,12 @@ public class WorkoutController {
         this.service = service;
     }
 
+    // 201 for a new workout, 200 when this clientId was already saved. Both return the saved workout.
     @PostMapping
     public ResponseEntity<WorkoutResponse> createWorkout(@Valid @RequestBody WorkoutRequest request) {
-        Workout saved = service.createWorkout(request.workoutDate(), request.programDayId(), request.notes(),
-                request.sets());
-        return ResponseEntity.status(HttpStatus.CREATED).body(WorkoutResponse.from(saved));
+        WorkoutService.SavedWorkout saved = service.createWorkout(request);
+        HttpStatus status = saved.created() ? HttpStatus.CREATED : HttpStatus.OK;
+        return ResponseEntity.status(status).body(WorkoutResponse.from(saved.workout()));
     }
 
     @GetMapping

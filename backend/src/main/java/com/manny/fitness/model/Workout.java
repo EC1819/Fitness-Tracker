@@ -2,9 +2,11 @@ package com.manny.fitness.model;
 
 import jakarta.persistence.*;
 
+import java.time.Instant;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.UUID;
 
 @Entity
 @Table(name = "workouts")
@@ -25,7 +27,24 @@ public class Workout {
     @JoinColumn(name = "program_day_id")
     private ProgramDay programDay;
 
+    // When it really started and finished. Null for workouts logged before V4.
+    @Column(name = "started_at")
+    private Instant startedAt;
+
+    @Column(name = "finished_at")
+    private Instant finishedAt;
+
+    // Made up by the phone. UNIQUE in the database, so the same workout can't be saved twice.
+    @Column(name = "client_id", unique = true)
+    private UUID clientId;
+
     @OneToMany(mappedBy = "workout", cascade = CascadeType.ALL, orphanRemoval = true)
+    @OrderBy("position")
+    private List<WorkoutExercise> exercises = new ArrayList<>();
+
+    // Ordered by id, which is the order they were logged in. Without it the database may return them in any order.
+    @OneToMany(mappedBy = "workout", cascade = CascadeType.ALL, orphanRemoval = true)
+    @OrderBy("id")
     private List<ExerciseSet> sets = new ArrayList<>();
 
     protected Workout() {
@@ -39,6 +58,11 @@ public class Workout {
     public void addSet(ExerciseSet set) {
         set.setWorkout(this);
         sets.add(set);
+    }
+
+    public void addExercise(WorkoutExercise exercise) {
+        exercise.setWorkout(this);
+        exercises.add(exercise);
     }
 
     public Long getId() {
@@ -55,6 +79,31 @@ public class Workout {
 
     public List<ExerciseSet> getSets() {
         return sets;
+    }
+
+    public List<WorkoutExercise> getExercises() {
+        return exercises;
+    }
+
+    public Instant getStartedAt() {
+        return startedAt;
+    }
+
+    public Instant getFinishedAt() {
+        return finishedAt;
+    }
+
+    public void setTimes(Instant startedAt, Instant finishedAt) {
+        this.startedAt = startedAt;
+        this.finishedAt = finishedAt;
+    }
+
+    public UUID getClientId() {
+        return clientId;
+    }
+
+    public void setClientId(UUID clientId) {
+        this.clientId = clientId;
     }
 
     public ProgramDay getProgramDay() {

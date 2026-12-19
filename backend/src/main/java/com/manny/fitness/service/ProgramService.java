@@ -154,7 +154,8 @@ public class ProgramService {
                 .sorted(Comparator.comparing(PlannedExerciseRequest::position))
                 .forEach(exercise -> day.addExercise(new PlannedExercise(exercise.position(),
                         exercise.exerciseName(), exercise.sets(), exercise.repMin(), exercise.repMax(),
-                        exercise.rirMin(), exercise.rirMax(), exercise.startWeightLbs())));
+                        exercise.rirMin(), exercise.rirMax(), exercise.startWeightLbs(),
+                        exercise.alternatives())));
 
         return programDayRepository.save(day);
     }

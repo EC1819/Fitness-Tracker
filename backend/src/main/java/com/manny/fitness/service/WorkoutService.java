@@ -1,61 +1,164 @@
 package com.manny.fitness.service;
 
 import com.manny.fitness.dto.ExerciseSetRequest;
+import com.manny.fitness.dto.WorkoutExerciseRequest;
+import com.manny.fitness.dto.WorkoutRequest;
+import com.manny.fitness.dto.WorkoutSetRequest;
 import com.manny.fitness.exception.InvalidFieldException;
 import com.manny.fitness.model.ExerciseSet;
+import com.manny.fitness.model.ExerciseStatus;
+import com.manny.fitness.model.PlannedExercise;
+import com.manny.fitness.model.ProgramDay;
 import com.manny.fitness.model.Workout;
+import com.manny.fitness.model.WorkoutExercise;
 import com.manny.fitness.repository.ProgramDayRepository;
 import com.manny.fitness.repository.WorkoutRepository;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
-import java.time.LocalDate;
+import java.math.BigDecimal;
+import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.UUID;
+import java.util.stream.IntStream;
 
 @Service
 public class WorkoutService {
 
+    // created tells the controller whether to answer 201 (new) or 200 (this clientId was already saved).
+    public record SavedWorkout(Workout workout, boolean created) {
+    }
+
     private final WorkoutRepository repository;
     private final ProgramDayRepository programDayRepository;
+    private final TransactionTemplate transaction;
 
-    public WorkoutService(WorkoutRepository repository, ProgramDayRepository programDayRepository) {
+    public WorkoutService(WorkoutRepository repository, ProgramDayRepository programDayRepository,
+                          TransactionTemplate transaction) {
         this.repository = repository;
         this.programDayRepository = programDayRepository;
+        this.transaction = transaction;
     }
 
-    // A workout that isn't linked to a planned day.
-    @Transactional
-    public Workout createWorkout(LocalDate workoutDate, String notes, List<ExerciseSetRequest> setRequests) {
-        return createWorkout(workoutDate, null, notes, setRequests);
+    // Not @Transactional on purpose. When two requests with the same clientId arrive at once, both can find nothing and
+    // both insert. The UNIQUE constraint refuses the second one, and PostgreSQL then ignores everything else in that
+    // transaction. So the insert has its own transaction, and reading the winner's workout happens in a new one.
+    public SavedWorkout createWorkout(WorkoutRequest request) {
+        Optional<Workout> earlier = findByClientId(request.clientId());
+        if (earlier.isPresent()) {
+            return new SavedWorkout(earlier.get(), false);
+        }
+        try {
+            return new SavedWorkout(transaction.execute(status -> insert(request)), true);
+        } catch (DataIntegrityViolationException ex) {
+            // Any other broken rule finds no workout here and stays an error.
+            return findByClientId(request.clientId())
+                    .map(winner -> new SavedWorkout(winner, false))
+                    .orElseThrow(() -> ex);
+        }
     }
 
-    // Looking up the day and saving the workout happen in one transaction. An id that doesn't exist saves nothing.
-    @Transactional
-    public Workout createWorkout(LocalDate workoutDate, Long programDayId, String notes,
-                                 List<ExerciseSetRequest> setRequests) {
-        Workout workout = new Workout(workoutDate, notes);
-        if (programDayId != null) {
-            workout.setProgramDay(programDayRepository.findById(programDayId)
+    private Optional<Workout> findByClientId(UUID clientId) {
+        if (clientId == null) {
+            return Optional.empty();
+        }
+        return transaction.execute(status -> repository.findIdByClientId(clientId).flatMap(this::load));
+    }
+
+    // Looking up the plan and saving the workout happen in one transaction. A wrong id saves nothing.
+    private Workout insert(WorkoutRequest request) {
+        Workout workout = new Workout(request.workoutDate(), request.notes());
+        workout.setClientId(request.clientId());
+        workout.setTimes(request.startedAt(), request.finishedAt());
+        if (request.programDayId() != null) {
+            workout.setProgramDay(programDayRepository.findById(request.programDayId())
                     .orElseThrow(() -> new InvalidFieldException("programDayId", "does not exist")));
         }
-        for (ExerciseSetRequest setRequest : setRequests) {
-            ExerciseSet set = new ExerciseSet(setRequest.exerciseName(), setRequest.setNumber(), setRequest.reps(),
-                    setRequest.weightLbs());
-            set.setRepsLeft(setRequest.repsLeft());
-            workout.addSet(set);
+        if (request.exercises().isEmpty()) {
+            addFlatSets(workout, request.sets());
+        } else {
+            addExercises(workout, request.exercises());
         }
         return repository.save(workout);
     }
 
+    // The old form: every new name starts an exercise, in the order the names first appear. The sets keep their order.
+    private static void addFlatSets(Workout workout, List<ExerciseSetRequest> setRequests) {
+        Map<String, WorkoutExercise> byName = new HashMap<>();
+        for (ExerciseSetRequest setRequest : setRequests) {
+            WorkoutExercise exercise = byName.get(setRequest.exerciseName());
+            if (exercise == null) {
+                exercise = new WorkoutExercise(byName.size() + 1, setRequest.exerciseName(), ExerciseStatus.DONE);
+                byName.put(setRequest.exerciseName(), exercise);
+                workout.addExercise(exercise);
+            }
+            addSet(workout, exercise, setRequest.setNumber(), setRequest.reps(), setRequest.weightLbs(),
+                    setRequest.repsLeft());
+        }
+    }
+
+    // The new form. The index is the place in the request, which the error message needs; saving goes by position.
+    private static void addExercises(Workout workout, List<WorkoutExerciseRequest> requests) {
+        IntStream.range(0, requests.size()).boxed()
+                .sorted(Comparator.comparing(index -> requests.get(index).position()))
+                .forEach(index -> addExercise(workout, requests.get(index), index));
+    }
+
+    private static void addExercise(Workout workout, WorkoutExerciseRequest request, int index) {
+        WorkoutExercise exercise = new WorkoutExercise(request.position(), request.exerciseName(), request.status());
+        if (request.plannedExerciseId() != null) {
+            exercise.fillSlot(findSlot(workout.getProgramDay(), request.plannedExerciseId())
+                    .orElseThrow(() -> new InvalidFieldException("exercises[" + index + "].plannedExerciseId",
+                            "does not belong to the planned day")));
+        }
+        String note = request.note() == null || request.note().isBlank() ? null : request.note();
+        exercise.describe(request.changeReason(), note, request.tags().stream().distinct().toList());
+        workout.addExercise(exercise);
+
+        for (WorkoutSetRequest set : request.sets()) {
+            addSet(workout, exercise, set.setNumber(), set.reps(), set.weightLbs(), set.repsLeft());
+        }
+    }
+
+    private static Optional<PlannedExercise> findSlot(ProgramDay day, Long plannedExerciseId) {
+        if (day == null) {
+            return Optional.empty();
+        }
+        return day.getExercises().stream().filter(planned -> planned.getId().equals(plannedExerciseId)).findFirst();
+    }
+
+    // Every set still gets the exercise's name, because best sets and the weekly report read it there.
+    private static void addSet(Workout workout, WorkoutExercise exercise, Integer setNumber, Integer reps,
+                               BigDecimal weightLbs, Integer repsLeft) {
+        ExerciseSet set = new ExerciseSet(exercise.getExerciseName(), setNumber, reps, weightLbs);
+        set.setRepsLeft(repsLeft);
+        set.setWorkoutExercise(exercise);
+        workout.addSet(set);
+    }
+
+    @Transactional(readOnly = true)
     public List<Workout> getAllWorkouts() {
+        repository.findAllWithExercises();
         return repository.findAllByOrderByWorkoutDateDescIdDesc();
     }
 
+    @Transactional(readOnly = true)
     public Optional<Workout> getWorkoutById(Long id) {
+        return load(id);
+    }
+
+    // Two queries that fill in the same object. See WorkoutRepository.
+    private Optional<Workout> load(Long id) {
+        repository.findByIdWithExercises(id);
         return repository.findById(id);
     }
 
+    @Transactional
     public boolean deleteWorkout(Long id) {
         if (!repository.existsById(id)) {
             return false;

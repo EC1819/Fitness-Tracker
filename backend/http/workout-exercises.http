@@ -1,0 +1,419 @@
+### Exercises inside a workout, pinned notes, last notes and plan alternatives (V4).
+### Run auth.http first (it saves {{token}}), then run this file top to bottom, ONCE per database.
+###
+### THIS FILE REPLACES MONDAY'S PLAN and assumes there are no workouts yet. Never run it on your real database. Use a
+### fresh one:
+###     CREATE DATABASE fitness_test OWNER fitness_app;
+### then start the backend with DB_URL=jdbc:postgresql://localhost:5432/fitness_test
+
+### 1. Plan Monday, with alternatives
+PUT http://localhost:8080/api/program/days/1
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "sessionType": "LIFT",
+  "name": "Pull",
+  "exercises": [
+    {"position": 1, "exerciseName": "Chest-supported row", "sets": 3, "repMin": 8, "repMax": 12, "rirMin": 1, "rirMax": 2,
+     "startWeightLbs": 120, "alternatives": ["Cable row", "T-bar row"]},
+    {"position": 2, "exerciseName": "Leg curl", "sets": 3, "repMin": 10, "repMax": 15, "rirMin": 0, "rirMax": 1}
+  ]
+}
+
+> {%
+    client.test("status is 200 or 201", function () {
+        client.assert(response.status === 200 || response.status === 201, "got " + response.status);
+    });
+    client.test("the alternatives come back, and a missing list is empty", function () {
+        client.assert(response.body.exercises[0].alternatives.join() === "Cable row,T-bar row", "wrong alternatives");
+        client.assert(response.body.exercises[1].alternatives.length === 0, "should be empty");
+    });
+    client.global.set("we_dayId", String(response.body.id));
+    client.global.set("we_rowId", String(response.body.exercises[0].id));
+    client.global.set("we_curlId", String(response.body.exercises[1].id));
+    // An id for one workout, sent again in request 5. Math.random is enough for a test.
+    client.global.set("we_clientId", "10000000-1000-4000-8000-100000000000".replace(/[018]/g,
+        c => (c === "8" ? 8 + Math.floor(Math.random() * 4) : Math.floor(Math.random() * 16)).toString(16)));
+%}
+
+### 2. An alternative can't be the exercise itself (400, and nothing changes)
+PUT http://localhost:8080/api/program/days/1
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "sessionType": "LIFT",
+  "name": "Pull",
+  "exercises": [
+    {"position": 1, "exerciseName": "Leg curl", "sets": 3, "repMin": 10, "repMax": 15, "rirMin": 0, "rirMax": 1,
+     "alternatives": [" leg  CURL "]}
+  ]
+}
+
+> {%
+    client.test("status is 400", function () {
+        client.assert(response.status === 400, "got " + response.status);
+    });
+    client.test("it names the rule", function () {
+        client.assert("exercises[0].alternativesDifferent" in response.body, "got " + JSON.stringify(response.body));
+    });
+%}
+
+### 3. The old, flat form still works
+POST http://localhost:8080/api/workouts
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "workoutDate": "2026-11-02",
+  "notes": "Old form",
+  "sets": [
+    {"exerciseName": "Squat", "setNumber": 1, "reps": 8, "weightLbs": 185},
+    {"exerciseName": "Bench press", "setNumber": 1, "reps": 8, "weightLbs": 135},
+    {"exerciseName": "Squat", "setNumber": 2, "reps": 7, "weightLbs": 185}
+  ]
+}
+
+> {%
+    client.test("status is 201", function () {
+        client.assert(response.status === 201, "got " + response.status);
+    });
+    client.test("three flat sets, as before", function () {
+        client.assert(response.body.sets.length === 3, "got " + JSON.stringify(response.body));
+    });
+    client.test("grouped into two exercises", function () {
+        client.assert(response.body.exercises.map(e => e.exerciseName).join() === "Squat,Bench press", "got " + JSON.stringify(response.body));
+    });
+%}
+
+### 4. The new form: a swap with a note and tags, and a skip with a reason
+POST http://localhost:8080/api/workouts
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "clientId": "{{we_clientId}}",
+  "workoutDate": "2026-11-09",
+  "programDayId": {{we_dayId}},
+  "startedAt": "2026-11-09T22:15:00Z",
+  "finishedAt": "2026-11-09T23:10:00Z",
+  "exercises": [
+    {"position": 1, "exerciseName": "Cable row", "plannedExerciseId": {{we_rowId}}, "status": "DONE",
+     "changeReason": "EQUIPMENT_BUSY", "note": "Right elbow fine", "tags": ["straps", "pain:wrist"],
+     "sets": [
+       {"setNumber": 1, "reps": 10, "weightLbs": 120, "repsLeft": 2},
+       {"setNumber": 2, "reps": 9, "weightLbs": 120, "repsLeft": 1}
+     ]},
+    {"position": 2, "exerciseName": "Leg curl", "plannedExerciseId": {{we_curlId}}, "status": "SKIPPED",
+     "changeReason": "EQUIPMENT_UNAVAILABLE"}
+  ]
+}
+
+> {%
+    client.test("status is 201", function () {
+        client.assert(response.status === 201, "got " + response.status);
+    });
+    client.test("the swap shows both names", function () {
+        client.assert(response.body.exercises[0].exerciseName === "Cable row" && response.body.exercises[0].plannedExerciseName === "Chest-supported row", "got " + JSON.stringify(response.body));
+    });
+    client.test("the skip has no sets", function () {
+        client.assert(response.body.exercises[1].status === "SKIPPED" && response.body.exercises[1].sets.length === 0, "got " + JSON.stringify(response.body));
+    });
+    client.global.set("we_workoutId", String(response.body.id));
+%}
+
+### 5. The same request again, as after a lost answer: 200 and the same workout
+POST http://localhost:8080/api/workouts
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "clientId": "{{we_clientId}}",
+  "workoutDate": "2026-11-09",
+  "programDayId": {{we_dayId}},
+  "startedAt": "2026-11-09T22:15:00Z",
+  "finishedAt": "2026-11-09T23:10:00Z",
+  "exercises": [
+    {"position": 1, "exerciseName": "Cable row", "plannedExerciseId": {{we_rowId}}, "status": "DONE",
+     "changeReason": "EQUIPMENT_BUSY", "note": "Right elbow fine", "tags": ["straps", "pain:wrist"],
+     "sets": [
+       {"setNumber": 1, "reps": 10, "weightLbs": 120, "repsLeft": 2},
+       {"setNumber": 2, "reps": 9, "weightLbs": 120, "repsLeft": 1}
+     ]},
+    {"position": 2, "exerciseName": "Leg curl", "plannedExerciseId": {{we_curlId}}, "status": "SKIPPED",
+     "changeReason": "EQUIPMENT_UNAVAILABLE"}
+  ]
+}
+
+> {%
+    client.test("status is 200", function () {
+        client.assert(response.status === 200, "got " + response.status);
+    });
+    client.test("it is the workout from request 4", function () {
+        client.assert(String(response.body.id) === client.global.get("we_workoutId"), "got " + JSON.stringify(response.body));
+    });
+%}
+
+### 6. Only two workouts exist
+GET http://localhost:8080/api/workouts
+Authorization: Bearer {{token}}
+
+> {%
+    client.test("status is 200", function () {
+        client.assert(response.status === 200, "got " + response.status);
+    });
+    client.test("the retry added nothing", function () {
+        client.assert(response.body.length === 2, "got " + JSON.stringify(response.body));
+    });
+%}
+
+### 7. Refused: a tag that isn't on the list
+POST http://localhost:8080/api/workouts
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "workoutDate": "2026-11-10",
+  "exercises": [
+    {"position": 1, "exerciseName": "Row", "status": "DONE", "tags": ["gloves"],
+     "sets": [{"setNumber": 1, "reps": 8, "weightLbs": 120}]}
+  ]
+}
+
+> {%
+    client.test("status is 400", function () {
+        client.assert(response.status === 400, "got " + response.status);
+    });
+    client.test("it names the field", function () {
+        client.assert("exercises[0].tags[0]" in response.body, "got " + JSON.stringify(response.body));
+    });
+%}
+
+### 8. Refused: two exercises at one position
+POST http://localhost:8080/api/workouts
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "workoutDate": "2026-11-10",
+  "exercises": [
+    {"position": 1, "exerciseName": "Row", "status": "DONE",
+     "sets": [{"setNumber": 1, "reps": 8, "weightLbs": 120}]},
+    {"position": 1, "exerciseName": "Row", "status": "DONE",
+     "sets": [{"setNumber": 1, "reps": 8, "weightLbs": 120}]}
+  ]
+}
+
+> {%
+    client.test("status is 400", function () {
+        client.assert(response.status === 400, "got " + response.status);
+    });
+    client.test("it names the field", function () {
+        client.assert("positionsUnique" in response.body, "got " + JSON.stringify(response.body));
+    });
+%}
+
+### 9. Refused: a skipped exercise with sets
+POST http://localhost:8080/api/workouts
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "workoutDate": "2026-11-10",
+  "exercises": [
+    {"position": 1, "exerciseName": "Row", "status": "DONE",
+     "sets": [{"setNumber": 1, "reps": 8, "weightLbs": 120}]},
+    {"position": 2, "exerciseName": "Curl", "status": "SKIPPED",
+     "sets": [{"setNumber": 1, "reps": 8, "weightLbs": 30}]}
+  ]
+}
+
+> {%
+    client.test("status is 400", function () {
+        client.assert(response.status === 400, "got " + response.status);
+    });
+    client.test("it names the field", function () {
+        client.assert("exercises[1].setCountValid" in response.body, "got " + JSON.stringify(response.body));
+    });
+%}
+
+### 10. Refused: only skipped exercises
+POST http://localhost:8080/api/workouts
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "workoutDate": "2026-11-10",
+  "exercises": [
+    {"position": 1, "exerciseName": "Row", "status": "SKIPPED"}
+  ]
+}
+
+> {%
+    client.test("status is 400", function () {
+        client.assert(response.status === 400, "got " + response.status);
+    });
+    client.test("it names the field", function () {
+        client.assert("exercises" in response.body, "got " + JSON.stringify(response.body));
+    });
+%}
+
+### 11. Refused: a slot without a planned day
+POST http://localhost:8080/api/workouts
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "workoutDate": "2026-11-10",
+  "exercises": [
+    {"position": 1, "exerciseName": "Row", "status": "DONE", "plannedExerciseId": {{we_rowId}},
+     "sets": [{"setNumber": 1, "reps": 8, "weightLbs": 120}]}
+  ]
+}
+
+> {%
+    client.test("status is 400", function () {
+        client.assert(response.status === 400, "got " + response.status);
+    });
+    client.test("it names the field", function () {
+        client.assert("exercises[0].plannedExerciseId" in response.body, "got " + JSON.stringify(response.body));
+    });
+%}
+
+### 12. Refused: an unknown reason (unreadable JSON, so no field name)
+POST http://localhost:8080/api/workouts
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "workoutDate": "2026-11-10",
+  "exercises": [
+    {"position": 1, "exerciseName": "Row", "status": "DONE", "changeReason": "LAZY",
+     "sets": [{"setNumber": 1, "reps": 8, "weightLbs": 120}]}
+  ]
+}
+
+> {%
+    client.test("status is 400", function () {
+        client.assert(response.status === 400, "got " + response.status);
+    });
+%}
+
+### 13. Refused: both forms at once
+POST http://localhost:8080/api/workouts
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "workoutDate": "2026-11-10",
+  "sets": [{"exerciseName": "Squat", "setNumber": 1, "reps": 8, "weightLbs": 185}],
+  "exercises": [
+    {"position": 1, "exerciseName": "Row", "status": "DONE",
+     "sets": [{"setNumber": 1, "reps": 8, "weightLbs": 120}]}
+  ]
+}
+
+> {%
+    client.test("status is 400", function () {
+        client.assert(response.status === 400, "got " + response.status);
+    });
+    client.test("it names the field", function () {
+        client.assert("exercises" in response.body, "got " + JSON.stringify(response.body));
+    });
+%}
+
+### 14. Pin a note
+PUT http://localhost:8080/api/exercises/pinned-notes
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{"exerciseName": "Bench Press", "note": "Seat 4"}
+
+> {%
+    client.test("status is 200", function () {
+        client.assert(response.status === 200, "got " + response.status);
+    });
+%}
+
+### 15. Another spelling replaces it
+PUT http://localhost:8080/api/exercises/pinned-notes
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{"exerciseName": " bench   press", "note": "Seat 5, pins at 6"}
+
+> {%
+    client.test("status is 200", function () {
+        client.assert(response.status === 200, "got " + response.status);
+    });
+%}
+
+### 16. There is one pinned note, with the newest text
+GET http://localhost:8080/api/exercises/pinned-notes
+Authorization: Bearer {{token}}
+
+> {%
+    client.test("status is 200", function () {
+        client.assert(response.status === 200, "got " + response.status);
+    });
+    client.test("one note", function () {
+        client.assert(response.body.length === 1 && response.body[0].note === "Seat 5, pins at 6", "got " + JSON.stringify(response.body));
+    });
+%}
+
+### 17. Delete it, in yet another spelling
+DELETE http://localhost:8080/api/exercises/pinned-notes?exerciseName=BENCH%20PRESS
+Authorization: Bearer {{token}}
+
+> {%
+    client.test("status is 204", function () {
+        client.assert(response.status === 204, "got " + response.status);
+    });
+%}
+
+### 18. Delete it again: nothing left
+DELETE http://localhost:8080/api/exercises/pinned-notes?exerciseName=BENCH%20PRESS
+Authorization: Bearer {{token}}
+
+> {%
+    client.test("status is 404", function () {
+        client.assert(response.status === 404, "got " + response.status);
+    });
+%}
+
+### 19. A newer row workout with nothing to show
+POST http://localhost:8080/api/workouts
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "workoutDate": "2026-11-16",
+  "exercises": [
+    {"position": 1, "exerciseName": "Cable row", "status": "DONE", "sets": [{"setNumber": 1, "reps": 8, "weightLbs": 125}]},
+    {"position": 2, "exerciseName": "Curl", "status": "DONE", "tags": ["felt_strong"],
+     "sets": [{"setNumber": 1, "reps": 10, "weightLbs": 30}]}
+  ]
+}
+
+> {%
+    client.test("status is 201", function () {
+        client.assert(response.status === 201, "got " + response.status);
+    });
+%}
+
+### 20. Last notes: the older row note is still found, and tags alone count
+GET http://localhost:8080/api/exercises/last-notes
+Authorization: Bearer {{token}}
+
+> {%
+    client.test("status is 200", function () {
+        client.assert(response.status === 200, "got " + response.status);
+    });
+    client.test("cable row, then curl", function () {
+        client.assert(response.body.map(n => n.exerciseName + " " + n.workoutDate).join() === "Cable row 2026-11-09,Curl 2026-11-16", "got " + JSON.stringify(response.body));
+    });
+    client.test("note and tags", function () {
+        client.assert(response.body[0].note === "Right elbow fine" && response.body[1].note === null && response.body[1].tags[0] === "felt_strong", "got " + JSON.stringify(response.body));
+    });
+%}

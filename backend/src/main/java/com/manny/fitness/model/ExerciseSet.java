@@ -16,6 +16,13 @@ public class ExerciseSet {
     @JoinColumn(name = "workout_id", nullable = false)
     private Workout workout;
 
+    // The exercise it belongs to. Nullable in the database until a later migration.
+    // PERSIST: saving a set saves its new exercise first, so the link always has an id to point at.
+    @ManyToOne(fetch = FetchType.LAZY, cascade = CascadeType.PERSIST)
+    @JoinColumn(name = "workout_exercise_id")
+    private WorkoutExercise workoutExercise;
+
+    // The same name as the exercise above. The reports still read it here.
     @Column(name = "exercise_name", nullable = false)
     private String exerciseName;
 
@@ -52,6 +59,14 @@ public class ExerciseSet {
 
     public void setWorkout(Workout workout) {
         this.workout = workout;
+    }
+
+    public WorkoutExercise getWorkoutExercise() {
+        return workoutExercise;
+    }
+
+    public void setWorkoutExercise(WorkoutExercise workoutExercise) {
+        this.workoutExercise = workoutExercise;
     }
 
     public String getExerciseName() {

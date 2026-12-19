@@ -2,7 +2,12 @@ package com.manny.fitness.model;
 
 import jakarta.persistence.*;
 
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
+
 import java.math.BigDecimal;
+import java.util.ArrayList;
+import java.util.List;
 
 @Entity
 @Table(name = "planned_exercises")
@@ -40,6 +45,11 @@ public class PlannedExercise {
     @Column(name = "start_weight_lbs")
     private BigDecimal startWeightLbs;
 
+    // Other exercises that fit this slot, by name. A PostgreSQL array.
+    @JdbcTypeCode(SqlTypes.ARRAY)
+    @Column(nullable = false, columnDefinition = "text[]")
+    private List<String> alternatives = new ArrayList<>();
+
     protected PlannedExercise() {
     }
 
@@ -53,6 +63,12 @@ public class PlannedExercise {
         this.rirMin = rirMin;
         this.rirMax = rirMax;
         this.startWeightLbs = startWeightLbs;
+    }
+
+    public PlannedExercise(Integer position, String exerciseName, Integer sets, Integer repMin, Integer repMax,
+                           Integer rirMin, Integer rirMax, BigDecimal startWeightLbs, List<String> alternatives) {
+        this(position, exerciseName, sets, repMin, repMax, rirMin, rirMax, startWeightLbs);
+        this.alternatives = new ArrayList<>(alternatives);
     }
 
     public Long getId() {
@@ -97,5 +113,9 @@ public class PlannedExercise {
 
     public BigDecimal getStartWeightLbs() {
         return startWeightLbs;
+    }
+
+    public List<String> getAlternatives() {
+        return alternatives;
     }
 }
