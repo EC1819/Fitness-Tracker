@@ -4,7 +4,7 @@ Read this file before any frontend change. If a change would break a rule here, 
 
 ## Direction in one paragraph
 
-An iOS-native, list-first app, used on an iPhone 16 Pro Max in the gym. It has a black canvas with neutral charcoal grouped surfaces. One blue marks everything you can tap and all lifting data. Purple appears only where Claude speaks, amber only for climbing. Each screen gets at most one emphasized surface (a card), and everything else is inset grouped lists. Hierarchy comes from type size, weight and three text greys, not from boxes, borders or shadows.
+A private training journal for people who lift and climb, built as an iOS-native, list-first app and used on an iPhone 16 Pro Max in the gym. Product decisions (what we build and why) live in `docs/product-strategy.md`; this file covers how it looks. It has a black canvas with neutral charcoal grouped surfaces. One blue marks everything you can tap and all lifting data. Purple appears only where Claude speaks, amber only for climbing. Each screen gets at most one emphasized surface (a card), and everything else is inset grouped lists. Hierarchy comes from type size, weight and three text greys, not from boxes, borders or shadows.
 
 ## Banned (these make the UI look AI-generated)
 
@@ -18,6 +18,10 @@ An iOS-native, list-first app, used on an iPhone 16 Pro Max in the gym. It has a
 - Emoji in the UI. Title Case labels: use sentence case ("Start workout").
 - Decorative icons, illustrations or numbering ("01 / 02").
 - New npm dependencies without asking me first.
+- Tailwind, and component kits built on it (shadcn/ui, Preline, Origin UI / coss ui, TailAdmin). Read them for ideas only; this app styles with tokens and plain CSS.
+- Copying code from GPL projects such as Skulpt. Borrow ideas and flows, never source.
+- Points, XP, levels, daily streaks, leaderboards, or any reward for bodyweight change.
+- Red or green to judge bodyweight, or red for a pain tag.
 
 ## Tokens (`src/styles/tokens.css`)
 
@@ -128,12 +132,12 @@ Dark is the default. The existing light theme stays as a `[data-theme='light']` 
 Pressed: darker step or opacity 0.7, plus `scale(0.98)` over `--dur-press`. Disabled: `--surface-2` background with a `--text-3` label, never faded blue.
 
 **Navigation.**
-- **Tab bar.** Four tabs: Today · Training · Progress · Body. 49px plus the bottom safe area, on `--material-bar` with `backdrop-filter: blur(20px) saturate(180%)`. Icons are 24px: regular weight in `--text-2` when unselected, fill weight in `--blue-500` when selected. Labels in caption2.
+- **Tab bar.** Four tabs: Today · Strength · Climbing · Progress. Strength and climbing get equal weight. Body measurements and weekly check-ins live under Progress. 49px plus the bottom safe area, on `--material-bar` with `backdrop-filter: blur(20px) saturate(180%)`. Icons are 24px: regular weight in `--text-2` when unselected, fill weight in `--blue-500` when selected. Labels in caption2.
 - **Profile.** Opens from a round avatar button at the top-right of Today.
 - **Large title.** 34px bold. It collapses to a 17px semibold inline title when scrolled. Back is a chevron plus the previous screen's title.
 - **Screen changes.** Push and pop with the View Transitions API (240ms), mirrored into `history.pushState` so the back gesture works. No router library: a `useNavStack` hook (a `useReducer` stack per tab).
-- **Sheets.** The native `<dialog>`, sliding up, with 20px top corners. A medium height for quick entry (log a climb, add a measurement); full height for the active workout.
-- **Segmented control.** 32px tall, `--surface-3` track. Used for date ranges (1M / 3M / 6M / 1Y) and Lifts / Climbs.
+- **Sheets.** The native `<dialog>`, sliding up, with 20px top corners. A medium height for quick entry (add a measurement, the weekly check-in, the exercise ⋯ menu); full height for the active workout, the climbing log, Replace exercise and Finish.
+- **Segmented control.** 32px tall, `--surface-3` track. Used for date ranges (1M / 3M / 6M / 1Y), the gym and Sent / Not yet on the climbing log, This week / Last week on the check-in, and This time only / Make it my plan on Finish.
 
 **Charts.** Hand-rolled SVG, no chart library.
 1. The header always states the metric, unit and range: "Bench press · est. 1RM (lb) · last 3 months".
@@ -144,7 +148,20 @@ Pressed: darker step or opacity 0.7, plus `scale(0.98)` over `--dur-press`. Disa
 6. Tapping a point shows its date, value and set detail.
 7. Every `<svg>` chart gets an `aria-label` summary ("Rose from 185 to 205 lb over 12 weeks").
 
-**Climbing grade pyramid.** Horizontal bars per V-grade, hardest at the top, width proportional to sends. Flashes are solid `--climb`; other sends use `--climb-tint` with an amber outline. The count sits at the right in tabular numerals.
+**Climbing grade pyramid.** Horizontal bars per V-grade, hardest at the top, width proportional to sends. Flashes are solid `--climb`; other sends use `--climb-tint` with an amber outline. The count sits at the right in tabular numerals. A grade you've tried but not sent shows "No sends yet · N tries" in `--text-2`, not an empty bar.
+
+**Notes and tags.**
+- **Exercise tags.** Small neutral capsules, 32px tall (hit area 44px): transparent with a `--separator-opaque` border when off, `--surface-3` fill with a check when on. A fixed vocabulary: Wrist wraps · Belt · Straps · Sleeves · Chalk · Felt strong · Felt off · Pain. Pain then asks for a body area (wrist, elbow, shoulder, low back, knee, finger, other). Pain is neutral like every other tag: never red, no severity score.
+- **Pinned note.** A cue that shows every time an exercise appears ("Seat 4, pins at 6"): a pin glyph and `--text-2` text under the target line. No yellow or amber, which belong to PRs and climbing.
+- **Last time.** One footnote line under the pinned note: "**Last time** · Jan 4 · Straps · 'right elbow fine'". It shows the most recent session's tags and note for that exercise.
+- **Workout note.** A free-text field on the Finish sheet, saved to the workout.
+
+**Swapped and skipped exercises.**
+- **Swapped.** The exercise shows its new name, with a `--text-2` line under it: swap glyph + "Replaces Chest-supported row · Equipment busy". No colour change.
+- **Skipped.** The block collapses to one `--surface-1` row in `--text-2`: skip glyph, the name, "Skipped · Equipment unavailable", and a plain "Undo". Never green, never red.
+- **Replace picker.** "Your alternatives" (from the plan) and "Recent" are neutral. Claude's suggestions sit in their own section with a purple header and dot; purple goes nowhere else in the picker.
+- **Reasons.** One-tap chips: Equipment busy · Unavailable · Pain · Preference · Other. The selected chip uses `--blue-tint` with `--blue-300` text.
+- **Pain safety line.** When a finished workout has a Pain tag, the Finish sheet shows this static text in a neutral row with an info glyph: "You tagged pain on [exercise]. If it's sharp, getting worse, or doesn't go away, stop that exercise and check with a qualified health professional." Never generated by Claude, never a diagnosis.
 
 **States.**
 - **Loading.** Skeleton rows the same height as real rows, on `--surface-2`. Show them only after 150ms, so fast loads don't flash.
@@ -176,12 +193,15 @@ One CSS file per component, with class names prefixed by the component name (`.l
 
 ## Screens (target layouts)
 
-- **Today.** Large title "Today" with the date; avatar at the top-right. One card: today's session with its planned exercises as compact rows and a filled "Start workout". On a rest day the card says so. Below it, a "This week" list: weeks on plan and passes banked, lifts and sets planned vs done, climbing sessions. A purple-dot row "Claude has N proposals" appears only when some are pending. On Sunday, check-in and recap rows. No stats or charts.
+- **Today.** Large title "Today" with the date; avatar at the top-right. One card: today's session with its planned exercises as compact rows and a filled "Start workout". On a climbing day the card's button is "Log climbing session"; on a rest day the card says so. Below it, a "This week" list: weeks on plan and passes banked, lifts and sets planned vs done, climbing sessions. A purple-dot row "Claude has N proposals" appears only when some are pending. On Sunday, check-in and recap rows. No stats or charts.
 - **Active workout.** A full-height sheet with an elapsed timer and a plain "Finish". Each exercise has a title3 name, a target line in `--text-2`, and a set table: Set · Previous · lb · Reps · RIR · ✓. Tapping Previous copies it into the set. Inputs use `inputmode="decimal"` or `"numeric"` with 44px cells. Tapping ✓ tints the row `--success`, starts the rest timer bar, and checks for a PR (`--pr` trophy plus "PR · 205 × 6"). Swiping the sheet down collapses it to a 56px bar above the tab bar.
+  - **Under each exercise name:** the swap line (if swapped), the target line, the pinned note, the "Last time" line, then the tag capsules, then the set table.
+  - **The "⋯" button** on each exercise opens an options sheet: Replace exercise · Skip exercise · Add note · Edit pinned note · Move up · Move down. Planned exercises can be skipped but not removed; exercises you added yourself can also be removed.
+  - **Replace** opens a full-height picker: search, "Your alternatives", "Suggested by Claude" (purple), "Recent", then the reason chips and a filled "Replace with …". It keeps the slot's position and planned target; Previous comes from the new exercise's own history.
+- **Finish sheet.** Title and duration; one row of sets / PRs / skipped; "Changes today" with a This time only / Make it my plan segmented control for each swap (default: This time only); a Notes field; the pain safety line when needed; filled "Save workout" and a red plain "Discard workout".
 - **Workout summary.** Duration, sets and volume in one row; PRs; planned vs done; Share builds a 1080×1920 card.
-- **Training.** Segmented Lifts / Climbs. History grouped by week under sticky headers. Row = name, date, then duration · sets · PRs.
-- **Body.** Bodyweight chart, latest measurements, and a check-in sheet that shows week-over-week change as neutral text.
-- **Climbing.** A log sheet with grade chips, an attempts stepper and Sent / Flash. The pyramid plus hardest send per session (with a best-so-far step line) live under Progress.
+- **Strength.** The training tab for lifting: history grouped by week under sticky headers (row = name, date, then duration · sets · PRs), manual logging, and, later, plan editing with alternatives per exercise.
+- **Climbing.** Large title, a filled "Log climbing session", then three sections: an overview list (hardest send, sends of climbs, flashes, sessions), the grade pyramid (all time), and recent sessions (date · gym, then climbs · sends · flashes, hardest send in amber). The log sheet has date, a gym segmented control, optional duration and notes, a 5-column grade grid (VB–V8, then "More grades"), an attempts stepper, a Sent / Not yet control, an "Add V3 · 2 tries · Sent" button that resets attempts to 1 but keeps the grade, and the session's list with remove buttons. Flash means sent on the first attempt; it is derived, never a separate field.
 - **Sunday recap.** Full-screen pages that advance on tap: week → lifts → climbing → check-in → Claude's proposals (purple, Approve filled / Reject plain).
-- **Progress.** List of exercises → detail with a range control, an est. 1RM / best-set chart and a records list.
+- **Progress.** Large title, a "Weekly check-in" row (opens the check-in sheet; week-over-week change in neutral text), the bodyweight weekly-average chart, latest measurements (the old Body screen), and personal records (best set and est. 1RM per exercise). Later: exercise detail with a range control and chart, climbing progress, milestones and season history.
 - **Profile.** Plain iOS Settings-style lists: units, rest timer default, theme, log out.
