@@ -1,0 +1,20 @@
+.stepper {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+}
+
+.stepper__label {
+  flex: 1 1 auto;
+  color: var(--text-1);
+  font: var(--t-body);
+}
+
+/* Wide enough for two digits, so the buttons don't move at 10. */
+.stepper__value {
+  min-width: 40px;
+  color: var(--text-1);
+  font: var(--t-title3);
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}

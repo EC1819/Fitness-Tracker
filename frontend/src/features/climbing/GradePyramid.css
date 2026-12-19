@@ -1,0 +1,91 @@
+.grade-pyramid {
+  padding: var(--s-4);
+  border-radius: var(--r-md);
+  background: var(--surface-1);
+  color: var(--text-1);
+}
+
+.grade-pyramid__rows {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.grade-pyramid__row {
+  position: relative; /* keeps the hidden text inside its row */
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  min-height: 24px;
+  font: var(--t-subhead);
+  font-variant-numeric: tabular-nums;
+}
+
+.grade-pyramid__grade {
+  flex-shrink: 0;
+  width: 36px;
+  font-weight: 600;
+}
+
+.grade-pyramid__track {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+/* min-width: one send is still visible next to a grade with a hundred. */
+.grade-pyramid__bar {
+  display: flex;
+  gap: 2px;
+  min-width: 12px;
+  height: 20px;
+}
+
+/* Starting from zero width, flex-grow alone decides the size, and that is the
+   count. */
+.grade-pyramid__flashes,
+.grade-pyramid__others {
+  flex: 0 1 0;
+  min-width: 4px;
+  border-radius: 4px;
+}
+
+.grade-pyramid__flashes {
+  background: var(--climb);
+}
+
+.grade-pyramid__others {
+  border: 1px solid var(--climb);
+  background: var(--climb-tint);
+}
+
+.grade-pyramid__count {
+  flex-shrink: 0;
+  min-width: 28px;
+  text-align: right;
+}
+
+.grade-pyramid__none {
+  color: var(--text-2);
+}
+
+.grade-pyramid__legend {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  margin-top: var(--s-4);
+  color: var(--text-2);
+  font: var(--t-footnote);
+}
+
+.grade-pyramid__key {
+  flex: none;
+  width: 12px;
+  height: 12px;
+}
+
+.grade-pyramid__key:not(:first-child) {
+  margin-left: var(--s-2);
+}

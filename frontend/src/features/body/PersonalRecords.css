@@ -1,0 +1,5 @@
+.personal-records__note {
+  padding: var(--s-2) var(--s-4) 0;
+  color: var(--text-2);
+  font: var(--t-footnote);
+}

@@ -5,6 +5,7 @@ import Button from "../ui/Button.jsx";
 import Card from "../ui/Card.jsx";
 import CheckButton from "../ui/CheckButton.jsx";
 import EmptyState from "../ui/EmptyState.jsx";
+import ExpandableRows from "../ui/ExpandableRows.jsx";
 import Icon from "../ui/Icon.jsx";
 import InlineError from "../ui/InlineError.jsx";
 import ListGroup from "../ui/ListGroup.jsx";
@@ -17,7 +18,9 @@ import SegmentedControl from "../ui/SegmentedControl.jsx";
 import Sheet from "../ui/Sheet.jsx";
 import Skeleton from "../ui/Skeleton.jsx";
 import SkeletonCircle from "../ui/SkeletonCircle.jsx";
+import Stepper from "../ui/Stepper.jsx";
 import TabBar from "../ui/TabBar.jsx";
+import TextArea from "../ui/TextArea.jsx";
 import TextField from "../ui/TextField.jsx";
 import "./Kitchen.css";
 
@@ -28,14 +31,15 @@ const SIZES = [
     { size: "small", label: "Small" },
 ];
 const ICON_NAMES = [
-    "calendar-blank",
+    "calendar",
     "barbell",
-    "chart-line-up",
-    "person",
+    "mountains",
+    "trend-up",
     "user",
     "caret-left",
     "caret-right",
     "plus",
+    "minus",
     "check",
     "x",
     "warning-circle",
@@ -74,6 +78,8 @@ export default function Kitchen() {
     const [reps, setReps] = useState("");
     const [badReps, setBadReps] = useState("-2");
     const [name, setName] = useState("");
+    const [note, setNote] = useState("");
+    const [count, setCount] = useState(1);
     const [isChecked, setIsChecked] = useState(false);
     const [openSheet, setOpenSheet] = useState(null);
     const [taps, setTaps] = useState(0);
@@ -189,6 +195,16 @@ export default function Kitchen() {
                     </ListGroup>
                 </Section>
 
+                <Section title="Expandable rows">
+                    <ListGroup>
+                        <ExpandableRows
+                            items={["First", "Second", "Third", "Fourth"]}
+                            limit={2}
+                            renderRow={(item) => <ListRow key={item} title={item} />}
+                        />
+                    </ListGroup>
+                </Section>
+
                 <Section title="Card">
                     <Card>
                         <h3 className="t-title3">One unit you act on</h3>
@@ -224,6 +240,12 @@ export default function Kitchen() {
                         onChange={setBadReps}
                         error="Reps must be greater than 0."
                     />
+                    <NumberField
+                        label="Waist (hint)"
+                        hint="A line of help under the box"
+                        value={weight}
+                        onChange={setWeight}
+                    />
                     <NumberField label="Disabled" unit="lb" value="45" onChange={setWeight} disabled />
                 </Section>
 
@@ -237,6 +259,14 @@ export default function Kitchen() {
 
                 <Section title="Text field">
                     <TextField label="Name" placeholder="Placeholder" value={name} onChange={setName} />
+                </Section>
+
+                <Section title="Text area">
+                    <TextArea label="Notes" placeholder="Placeholder" value={note} onChange={setNote} />
+                </Section>
+
+                <Section title="Stepper">
+                    <Stepper label="Attempts" min={1} value={count} onChange={setCount} />
                 </Section>
 
                 <Section title="Check button">
@@ -273,7 +303,7 @@ export default function Kitchen() {
                         actionLabel="Log a workout"
                         onAction={countTap}
                     />
-                    <EmptyState icon="chart-line-up" message="Log one more session to see a trend." />
+                    <EmptyState icon="trend-up" message="Log one more session to see a trend." />
                 </Section>
 
                 <Section title="Inline error">
@@ -286,6 +316,11 @@ export default function Kitchen() {
                     </ListGroup>
                     <ListGroup>
                         <InlineError message="An error with no retry." />
+                        <InlineError
+                            message="A button with another label."
+                            retryLabel="Reload"
+                            onRetry={countTap}
+                        />
                     </ListGroup>
                 </Section>
 

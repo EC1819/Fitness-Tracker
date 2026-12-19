@@ -1,4 +1,5 @@
 import { dayOfWeek, weekdayName } from "../../dateUtils";
+import CheckInRow from "../body/CheckInRow.jsx";
 import InlineError from "../../ui/InlineError.jsx";
 import ListGroup from "../../ui/ListGroup.jsx";
 import ListRow from "../../ui/ListRow.jsx";
@@ -9,8 +10,9 @@ import { joinParts, timeAndPlace } from "./planFormat";
 const SUNDAY = 7;
 
 // The planned days after today, Monday-based week. Rest days are left out, and
-// the whole section is hidden when nothing is left.
-export default function ComingUpList({ today, program }) {
+// the whole section is hidden when nothing is left. On Sunday it has the weekly
+// check-in.
+export default function ComingUpList({ today, program, weekly, onOpenCheckIn }) {
     const todayNumber = dayOfWeek(today);
     const isSunday = todayNumber === SUNDAY;
     const remaining = (program.data ?? []).filter(
@@ -34,7 +36,7 @@ export default function ComingUpList({ today, program }) {
                         subtitle={joinParts(weekdayName(day.dayOfWeek), timeAndPlace(day))}
                     />
                 ))}
-                {isSunday && <ListRow title="Weekly check-in" />}
+                {isSunday && <CheckInRow weekly={weekly} onOpen={onOpenCheckIn} />}
             </ListGroup>
         </div>
     );

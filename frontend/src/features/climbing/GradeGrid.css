@@ -1,0 +1,35 @@
+/* minmax(0, 1fr) lets the columns shrink on a narrow phone. */
+.grade-grid {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: var(--s-2);
+}
+
+.grade-grid .grade-grid__cell {
+  min-height: var(--row-min);
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: var(--r-sm);
+  background: var(--surface-2);
+  color: var(--text-1);
+  font: var(--t-headline);
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+}
+
+.grade-grid .grade-grid__cell:active {
+  background: var(--surface-3);
+}
+
+.grade-grid .grade-grid__cell--selected,
+.grade-grid .grade-grid__cell--selected:active {
+  background: var(--climb);
+  color: #000000;
+}
+
+.grade-grid__cell:focus-visible {
+  outline: 2px solid var(--blue-500);
+  outline-offset: 2px;
+}

@@ -7,8 +7,10 @@ export function sessionLabel(sessionType) {
 }
 
 // plural(1, "set") -> "1 set", plural(3, "set") -> "3 sets"
-export function plural(count, word) {
-    return `${count} ${word}${count === 1 ? "" : "s"}`;
+// Words that don't just add an s need the third argument:
+// plural(2, "try", "tries") -> "2 tries"
+export function plural(count, word, many = `${word}s`) {
+    return `${count} ${count === 1 ? word : many}`;
 }
 
 // Joins the parts that exist. Time and location are optional in the plan.
@@ -21,7 +23,7 @@ export function timeAndPlace(day) {
 }
 
 // range(8, 12) -> "8–12", range(5, 5) -> "5"
-function range(min, max) {
+export function range(min, max) {
     return min === max ? `${min}` : `${min}–${max}`;
 }
 

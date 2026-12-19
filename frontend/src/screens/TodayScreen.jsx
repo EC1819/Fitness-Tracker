@@ -1,5 +1,7 @@
+import { useState } from "react";
 import { getUsername, initialsOf } from "../authToken";
 import { formatLongDate, weekDates } from "../dateUtils";
+import CheckInSheet from "../features/body/CheckInSheet.jsx";
 import ClaudeRow from "../features/plan/ClaudeRow.jsx";
 import ComingUpList from "../features/plan/ComingUpList.jsx";
 import ThisWeekList from "../features/plan/ThisWeekList.jsx";
@@ -11,11 +13,20 @@ import Avatar from "../ui/Avatar.jsx";
 import NavBar from "../ui/NavBar.jsx";
 import "./TodayScreen.css";
 
-export default function TodayScreen({ hasDraft, onStartWorkout, onResumeWorkout, onOpenProfile }) {
+export default function TodayScreen({
+    hasDraft,
+    hasClimbDraft,
+    onStartWorkout,
+    onResumeWorkout,
+    onLogClimb,
+    onOpenProfile,
+    onOpenProposals,
+}) {
     const today = useToday();
     const week = weekDates(today);
     const monday = week[0];
     const sunday = week[6];
+    const [isCheckInOpen, setIsCheckInOpen] = useState(false);
 
     // Each request stands alone, so one failing leaves the other sections
     // working. weekly and program are used by two sections but fetched once.
@@ -45,13 +56,26 @@ export default function TodayScreen({ hasDraft, onStartWorkout, onResumeWorkout,
                     key={today}
                     program={todayPlan}
                     hasDraft={hasDraft}
+                    hasClimbDraft={hasClimbDraft}
                     onStartWorkout={onStartWorkout}
                     onResumeWorkout={onResumeWorkout}
+                    onLogClimb={onLogClimb}
                 />
                 <ThisWeekList weekly={weekly} />
-                <ClaudeRow proposals={proposals} />
-                <ComingUpList today={today} program={program} />
+                <ClaudeRow proposals={proposals} onOpen={onOpenProposals} />
+                <ComingUpList
+                    today={today}
+                    program={program}
+                    weekly={weekly}
+                    onOpenCheckIn={() => setIsCheckInOpen(true)}
+                />
             </div>
+
+            <CheckInSheet
+                open={isCheckInOpen}
+                onClose={() => setIsCheckInOpen(false)}
+                onSaved={weekly.reload}
+            />
         </>
     );
 }

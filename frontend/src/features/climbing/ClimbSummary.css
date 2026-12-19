@@ -1,0 +1,16 @@
+.climb-summary {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-4);
+}
+
+.climb-summary__saved {
+  color: var(--text-2);
+  font: var(--t-subhead);
+}
+
+.climb-summary .climb-summary__gym {
+  margin: 0;
+  color: var(--text-1);
+  font: var(--t-title1);
+}

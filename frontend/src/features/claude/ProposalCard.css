@@ -1,0 +1,78 @@
+/* Not a Card: each proposal is a heading, a grouped list and two buttons. */
+.proposal-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-3);
+  color: var(--text-1);
+}
+
+.proposal-card__claude {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  color: var(--claude);
+  font: var(--t-footnote);
+}
+
+.proposal-card__dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--claude);
+}
+
+.proposal-card .proposal-card__title {
+  margin: 0;
+  color: var(--text-1);
+  font: var(--t-title3);
+}
+
+.proposal-card__note {
+  color: var(--text-2);
+  font: var(--t-subhead);
+}
+
+.proposal-card__reason {
+  margin-top: var(--s-1);
+  font: var(--t-body);
+  overflow-wrap: anywhere;
+}
+
+.proposal-card__change {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--s-3);
+  min-height: var(--row-min);
+  padding: var(--s-3) var(--s-4);
+  font: var(--t-body);
+  font-variant-numeric: tabular-nums;
+}
+
+.proposal-card__change-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.proposal-card__line {
+  color: var(--text-2);
+  font: var(--t-subhead);
+  font-variant-numeric: tabular-nums;
+}
+
+.proposal-card__kind {
+  flex-shrink: 0;
+  color: var(--text-2);
+}
+
+.proposal-card__hint {
+  padding: var(--s-2) var(--s-4) 0;
+  color: var(--text-2);
+  font: var(--t-footnote);
+}
+
+.proposal-card__actions {
+  display: flex;
+  gap: var(--s-3);
+}

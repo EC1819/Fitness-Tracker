@@ -45,6 +45,30 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* iPhones draw a date input as their own button, wider than its box and with
+   centered text. This makes it look like the other fields. */
+.number-field .number-field__input[type='date'] {
+  -webkit-appearance: none;
+  appearance: none;
+}
+
+.number-field__input::-webkit-date-and-time-value {
+  text-align: left;
+}
+
+/* Several lines of text (TextArea.jsx). */
+.number-field .number-field__input--area {
+  height: auto;
+  padding: var(--s-3);
+  resize: none;
+}
+
+.number-field__hint {
+  margin: 0;
+  color: var(--text-2);
+  font: var(--t-footnote);
+}
+
 .number-field__input::placeholder {
   color: var(--text-3);
   opacity: 1;

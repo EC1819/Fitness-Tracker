@@ -41,7 +41,16 @@ function PlannedExercises({ exercises }) {
 // nothing is planned (the backend answers 404), which counts as a rest day.
 // hasDraft: a workout is in progress, maybe from an earlier day, so the button
 // to get back to it shows on every kind of day.
-export default function TodayCard({ program, hasDraft, onStartWorkout, onResumeWorkout }) {
+// hasClimbDraft: the same for a climbing session, which also has the Climbing
+// tab to get back to, so that button only shows on a climbing day.
+export default function TodayCard({
+    program,
+    hasDraft,
+    hasClimbDraft,
+    onStartWorkout,
+    onResumeWorkout,
+    onLogClimb,
+}) {
     const resumeButton = hasDraft && (
         <Button size="large" block onClick={onResumeWorkout}>
             Resume workout
@@ -101,6 +110,17 @@ export default function TodayCard({ program, hasDraft, onStartWorkout, onResumeW
             {isLift && !hasDraft && (
                 <Button size="large" block onClick={() => onStartWorkout(day)}>
                     Start workout
+                </Button>
+            )}
+            {day.sessionType === "CLIMB" && (
+                // One filled button per screen: "Resume workout" goes first.
+                <Button
+                    variant={hasDraft ? "tinted" : "filled"}
+                    size="large"
+                    block
+                    onClick={() => onLogClimb(day)}
+                >
+                    {hasClimbDraft ? "Resume climbing session" : "Log climbing session"}
                 </Button>
             )}
         </Card>

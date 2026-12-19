@@ -1,0 +1,14 @@
+.climb-session-detail {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-6);
+}
+
+/* pre-wrap keeps the line breaks you typed. */
+.climb-session-detail__notes {
+  padding: 0 var(--s-4);
+  color: var(--text-1);
+  font: var(--t-body);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}

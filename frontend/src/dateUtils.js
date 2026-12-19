@@ -55,6 +55,12 @@ export function weekDates(isoDateString) {
     );
 }
 
+// addDays("2027-01-04", -7) -> "2026-12-28"
+export function addDays(isoDateString, days) {
+    const date = parseIsoDate(isoDateString);
+    return toIsoDate(new Date(date.getFullYear(), date.getMonth(), date.getDate() + days));
+}
+
 // The name of weekday 1-7. January 1, 2024 was a Monday.
 export function weekdayName(dayNumber, style = "long") {
     return new Date(2024, 0, dayNumber).toLocaleDateString(undefined, { weekday: style });

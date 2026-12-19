@@ -1,0 +1,23 @@
+.check-in-sheet,
+.check-in-sheet__fields {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-4);
+}
+
+/* The change is always this grey: weight is never good or bad news. */
+.check-in-sheet__status {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0 var(--s-4);
+  color: var(--text-2);
+  font: var(--t-subhead);
+  font-variant-numeric: tabular-nums;
+}
+
+.check-in-sheet__saved {
+  color: var(--text-2);
+  font: var(--t-subhead);
+  text-align: center;
+}

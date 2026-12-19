@@ -1,0 +1,18 @@
+.climb-session-sheet {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-6);
+}
+
+.climb-session-sheet__stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-4);
+}
+
+.climb-session-sheet__note {
+  padding: 0 var(--s-4) var(--s-3);
+  color: var(--text-2);
+  font: var(--t-subhead);
+  font-variant-numeric: tabular-nums;
+}

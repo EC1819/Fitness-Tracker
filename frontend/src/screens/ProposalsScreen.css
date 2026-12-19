@@ -1,0 +1,18 @@
+/* The space at the bottom keeps the last row clear of the tab bar. */
+.proposals-screen {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-8);
+  padding: 0 var(--margin) calc(var(--tab-h) + var(--safe-bottom) + var(--s-6));
+}
+
+.proposals-screen__confirmation {
+  color: var(--text-1);
+  font: var(--t-subhead);
+}
+
+/* It stays in the page while empty, so screen readers notice new text, but
+   shouldn't leave a gap. */
+.proposals-screen__confirmation:empty {
+  margin-bottom: calc(-1 * var(--s-8));
+}

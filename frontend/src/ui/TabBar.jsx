@@ -2,10 +2,10 @@ import Icon from "./Icon.jsx";
 import "./TabBar.css";
 
 const TABS = [
-    { key: "today", label: "Today", icon: "calendar-blank" },
-    { key: "training", label: "Training", icon: "barbell" },
-    { key: "progress", label: "Progress", icon: "chart-line-up" },
-    { key: "body", label: "Body", icon: "person" },
+    { key: "today", label: "Today", icon: "calendar" },
+    { key: "strength", label: "Strength", icon: "barbell" },
+    { key: "climbing", label: "Climbing", icon: "mountains" },
+    { key: "progress", label: "Progress", icon: "trend-up" },
 ];
 
 export default function TabBar({ activeTab, onTabChange }) {
