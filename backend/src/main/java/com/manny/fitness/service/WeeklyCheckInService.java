@@ -39,4 +39,17 @@ public class WeeklyCheckInService {
                 request.notes());
         return new SavedCheckIn(repository.saveAndFlush(created), true);
     }
+
+    // Like save, but a null field keeps its saved value instead of erasing it. Used by Claude's check-in tool.
+    // Loading and saving share one transaction, because save joins the one this method started.
+    @Transactional
+    public SavedCheckIn merge(LocalDate weekStart, WeeklyCheckInRequest changes) {
+        WeeklyCheckInRequest merged = repository.findByWeekStart(weekStart)
+                .map(saved -> new WeeklyCheckInRequest(
+                        changes.averageWeightLbs() == null ? saved.getAverageWeightLbs() : changes.averageWeightLbs(),
+                        changes.waistInches() == null ? saved.getWaistInches() : changes.waistInches(),
+                        changes.notes() == null ? saved.getNotes() : changes.notes()))
+                .orElse(changes);
+        return save(weekStart, merged);
+    }
 }

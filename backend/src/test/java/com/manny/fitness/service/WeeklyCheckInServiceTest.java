@@ -106,6 +106,28 @@ class WeeklyCheckInServiceTest {
     }
 
     @Test
+    void aMergeKeepsTheFieldsThatWereLeftOut() {
+        service.save(WEEK, request("179.25", "32.00", "First"));
+
+        SavedCheckIn merged = service.merge(WEEK, request("178.50", null, null));
+
+        assertFalse(merged.created());
+        assertEquals(1, rowCount());
+        assertEquals("First", stringColumn("notes", WEEK));
+        assertEquals(new BigDecimal("178.50"), summaryService.getSummary(WEEK).checkIn().averageWeightLbs());
+        assertEquals(new BigDecimal("32.00"), summaryService.getSummary(WEEK).checkIn().waistInches());
+    }
+
+    @Test
+    void aMergeForANewWeekCreatesIt() {
+        SavedCheckIn merged = service.merge(WEEK, request(null, null, "Only notes"));
+
+        assertTrue(merged.created());
+        assertEquals("Only notes", stringColumn("notes", WEEK));
+        assertNull(merged.checkIn().getAverageWeightLbs());
+    }
+
+    @Test
     void anEmptyCheckInCanBeSaved() {
         SavedCheckIn saved = service.save(WEEK, request(null, null, null));
 

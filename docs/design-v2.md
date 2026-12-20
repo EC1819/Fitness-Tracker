@@ -1,8 +1,8 @@
 # Fitness Tracker v2 – Design Doc
 
 **Build status:** the V2 and V3 tables, the program endpoints (§6.1), the proposal endpoints (§6.2), the weekly
-check-in report (§5.1, §6.3) and the climbing endpoints and reports (§5.2, §6.5) exist. Anything marked *not built yet*
-is design only.
+check-in report (§5.1, §6.3), the climbing endpoints and reports (§5.2, §6.5) and Claude's six tools (end of §6) exist.
+Anything marked *not built yet* is design only.
 
 ## 1. Goal
 
@@ -959,18 +959,58 @@ A rejected request saves nothing.
 the same date and gym, and a future date is accepted. Unknown fields are ignored (a misspelled `sent` is saved as
 `false`), and a decimal in a whole-number field is cut off (`grade` `2.5` is saved as `2`), as in §6.1.
 
-### Claude Connector Tools (not built yet)
+### Claude Connector Tools (built for Claude Code; OAuth for the Claude app is not built yet)
 
-Claude will have access to specific tools that allow it to interact with my fitness tracker.
+The backend is also an **MCP server**. MCP (Model Context Protocol) is a standard way for Claude to find out which
+functions an app offers and to call them. Each function is a **tool**: a name, a description and typed inputs. The code is
+in the `mcp` package and uses Spring AI 2.0.x, the line for Spring Boot 4.1.
 
-| Tool                  | Purpose                                                         | Access                    |
-|-----------------------|-----------------------------------------------------------------|---------------------------|
-| `get_today`           | Retrieve today's planned workout and exercises                  | Read                      |
-| `get_week`            | Retrieve the week's planned vs. completed workouts and check-in | Read                      |
-| `get_recent_logs`     | Retrieve recent workout and climbing history                    | Read                      |
-| `get_program`         | Retrieve the entire current workout program                     | Read                      |
-| `update_program_day`  | Prepare and submit an updated workout plan                      | Write (approval required) |
-| `save_weekly_checkin` | Save my weekly weight, waist, and notes                         | Write                     |
+| Tool                  | Inputs                                                       | What it returns                                                                 | Access                    |
+|-----------------------|--------------------------------------------------------------|---------------------------------------------------------------------------------|---------------------------|
+| `get_today`           | none                                                         | Today's session, whether it's done, and each exercise's target, alternatives, pinned note and last note and tags | Read |
+| `get_week`            | `weekStart?` (a Monday, default this week)                   | The weekly report (§6.3). A lift still to come is `upcoming`, not `missed`      | Read                      |
+| `get_recent_logs`     | `days?` (1–90, default 28)                                   | Workouts and climbing sessions, newest first, with swaps, skips, notes, tags and sets | Read                |
+| `get_program`         | none                                                         | The whole plan, and the proposals still waiting                                 | Read                      |
+| `propose_program_day` | `dayOfWeek`, `plan`, `reason`                                | The proposal's id, its status and a short diff                                  | Write (approval required) |
+| `save_weekly_checkin` | `weekStart`, `averageWeightLbs?`, `waistInches?`, `notes?`   | The saved check-in                                                              | Write                     |
+
+**Transport and login:** the tools are at `POST /mcp`. Each call is a JSON message over HTTP, with the same
+`Authorization: Bearer <token>` as `/api`. No token or a bad one is a **401**. `protocol` is `STATELESS`: the server
+remembers nothing between calls, so a restart or a deploy breaks nothing. `STREAMABLE` would keep a session so the server
+can send messages during a call, which these tools don't need. CORS still only covers `/api/**`.
+
+**Tools call the services, not the endpoints.** They run inside the same app, so an HTTP call to itself would only add a
+second login and more ways to fail. The cost is that `@Valid` doesn't run, because it belongs to the controllers. The write
+tools run the same validation rules themselves.
+
+**Today** is the date in `app.time-zone` (default `America/New_York`, or the `APP_TIME_ZONE` variable), because the
+server's own clock may be in UTC. The REST endpoints still get their dates from the client.
+
+**`propose_program_day`** takes the whole day, in the shape `get_program` returns. It saves a `PROPOSED` row by `CLAUDE`
+through the same service as §6.2 and never changes the plan. It refuses:
+
+- a blank `reason` (the REST endpoint allows one)
+- a plan that breaks a rule of §6.1, or is the same as the current one
+- a higher start weight or more sets for an exercise with pain in the last 28 days, or adding that exercise to a day. Pain
+  means a `pain:` tag, or a swap or skip with the reason `PAIN`, which counts for the planned exercise. With no start
+  weight in the plan, the heaviest weight logged in those 28 days is the limit.
+
+If `alternatives` is left out of an exercise, the current ones are kept. `[]` removes them. If the day already has a
+proposal waiting, the answer has a warning.
+
+**`save_weekly_checkin`** keeps every field that is left out or blank, unlike the `PUT` in §6.4, which clears it. The load
+and the save are one transaction. So Claude can change a field but never empty it; I do that in the app.
+
+**Errors** come back as one sentence Claude can act on, such as `weekStart must be a Monday`. A missing field or a wrong
+type is caught by the MCP library from the tool's schema. An unexpected error is logged, and Claude only sees a general
+message.
+
+**Rules for Claude** are in `spring.ai.mcp.server.instructions` in `application.yaml` and are sent when it connects:
+proposals only, never raise the load after pain, quote my notes, associations and never causes, neutral bodyweight numbers.
+They guide Claude but can't force it. Only the approval step and the pain check are enforced by code.
+
+**Known gaps:** the pain check only looks at weight and sets, not reps or RIR, and it can't see the same exercise under a
+different name. An unknown field in `plan` is ignored, so the diff is the place to check what was understood.
 
 **Claude's responsibilities:**
 
@@ -1009,7 +1049,7 @@ of my workout plan and what was suggested.
 
 **Approval workflow** (built, see §6.2):
 
-1. Claude submits a change. A `plan_changes` row is saved with `status = 'PROPOSED'`, `proposed_by = 'CLAUDE'`, the
+1. Claude submits a change with `propose_program_day`. A `plan_changes` row is saved with `status = 'PROPOSED'`, `proposed_by = 'CLAUDE'`, the
    old and new snapshots, and the reason. The active program is not changed.
 2. If I approve it, the backend updates `program_days` / `planned_exercises` from `new_plan`, sets
    `status = 'APPROVED'`, and fills in `decided_at`. These should happen in one transaction.

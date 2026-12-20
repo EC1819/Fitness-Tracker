@@ -1,0 +1,125 @@
+### MCP server tests (Claude's tools). Run auth.http first (it saves {{token}}).
+###
+### Every message is a JSON-RPC POST to the same address. "method" says what to do: initialize, tools/list or tools/call.
+### The Accept header is required: without both types the server answers 400.
+### Requests 1 to 8 only read. Request 9 is refused on purpose, so nothing here changes data.
+
+### 1. No token: 401
+POST http://localhost:8080/mcp
+Content-Type: application/json
+Accept: application/json, text/event-stream
+
+{"jsonrpc": "2.0", "id": 1, "method": "tools/list"}
+
+> {%
+    client.test("no token is rejected", function () {
+        client.assert(response.status === 401, "got " + response.status);
+    });
+%}
+
+### 2. A bad token: 401
+POST http://localhost:8080/mcp
+Authorization: Bearer not.a.token
+Content-Type: application/json
+Accept: application/json, text/event-stream
+
+{"jsonrpc": "2.0", "id": 1, "method": "tools/list"}
+
+> {%
+    client.test("a bad token is rejected", function () {
+        client.assert(response.status === 401, "got " + response.status);
+    });
+%}
+
+### 3. Connect: the server's name and its rules for Claude
+POST http://localhost:8080/mcp
+Authorization: Bearer {{token}}
+Content-Type: application/json
+Accept: application/json, text/event-stream
+
+{
+  "jsonrpc": "2.0", "id": 1, "method": "initialize",
+  "params": {"protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "http-file", "version": "1"}}
+}
+
+> {%
+    client.test("the server says who it is", function () {
+        client.assert(response.body.result.serverInfo.name === "fitness-tracker", "wrong name");
+        client.assert(response.body.result.instructions.includes("proposals only"), "no instructions");
+    });
+%}
+
+### 4. The six tools
+POST http://localhost:8080/mcp
+Authorization: Bearer {{token}}
+Content-Type: application/json
+Accept: application/json, text/event-stream
+
+{"jsonrpc": "2.0", "id": 1, "method": "tools/list"}
+
+> {%
+    client.test("there are six tools", function () {
+        client.assert(response.body.result.tools.length === 6, "got " + response.body.result.tools.length);
+    });
+%}
+
+### 5. get_today
+POST http://localhost:8080/mcp
+Authorization: Bearer {{token}}
+Content-Type: application/json
+Accept: application/json, text/event-stream
+
+{"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "get_today", "arguments": {}}}
+
+### 6. get_week with a day that isn't a Monday: a readable error
+POST http://localhost:8080/mcp
+Authorization: Bearer {{token}}
+Content-Type: application/json
+Accept: application/json, text/event-stream
+
+{"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "get_week", "arguments": {"weekStart": "2026-12-16"}}}
+
+> {%
+    client.test("the error says what to fix", function () {
+        client.assert(response.status === 200, "a tool error is still a 200: the call itself worked");
+        client.assert(response.body.result.isError === true, "expected isError");
+        client.assert(response.body.result.content[0].text.includes("must be a Monday"), "wrong message");
+    });
+%}
+
+### 7. get_recent_logs for two weeks
+POST http://localhost:8080/mcp
+Authorization: Bearer {{token}}
+Content-Type: application/json
+Accept: application/json, text/event-stream
+
+{"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "get_recent_logs", "arguments": {"days": 14}}}
+
+### 8. get_program, with the proposals that are waiting
+POST http://localhost:8080/mcp
+Authorization: Bearer {{token}}
+Content-Type: application/json
+Accept: application/json, text/event-stream
+
+{"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "get_program", "arguments": {}}}
+
+### 9. propose_program_day without a real reason: refused, nothing is saved
+POST http://localhost:8080/mcp
+Authorization: Bearer {{token}}
+Content-Type: application/json
+Accept: application/json, text/event-stream
+
+{
+  "jsonrpc": "2.0", "id": 1, "method": "tools/call",
+  "params": {
+    "name": "propose_program_day",
+    "arguments": {"dayOfWeek": 4, "reason": " ", "plan": {"sessionType": "REST", "name": "Rest", "exercises": []}}
+  }
+}
+
+> {%
+    client.test("a reason is required", function () {
+        client.assert(response.body.result.isError === true, "expected isError");
+        client.assert(response.body.result.content[0].text.includes("reason is required"), "wrong message");
+    });
+%}

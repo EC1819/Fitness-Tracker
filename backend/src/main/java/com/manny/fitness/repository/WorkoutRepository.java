@@ -6,6 +6,7 @@ import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -20,6 +21,13 @@ public interface WorkoutRepository extends JpaRepository<Workout, Long> {
 
     @Query("SELECT DISTINCT w FROM Workout w LEFT JOIN FETCH w.exercises")
     List<Workout> findAllWithExercises();
+
+    @Query("SELECT DISTINCT w FROM Workout w LEFT JOIN FETCH w.sets LEFT JOIN FETCH w.programDay "
+            + "WHERE w.workoutDate BETWEEN :from AND :to ORDER BY w.workoutDate DESC, w.id DESC")
+    List<Workout> findInRange(@Param("from") LocalDate from, @Param("to") LocalDate to);
+
+    @Query("SELECT DISTINCT w FROM Workout w LEFT JOIN FETCH w.exercises WHERE w.workoutDate BETWEEN :from AND :to")
+    List<Workout> findInRangeWithExercises(@Param("from") LocalDate from, @Param("to") LocalDate to);
 
     @Override
     @Query("SELECT DISTINCT w FROM Workout w LEFT JOIN FETCH w.sets LEFT JOIN FETCH w.programDay WHERE w.id = :id")

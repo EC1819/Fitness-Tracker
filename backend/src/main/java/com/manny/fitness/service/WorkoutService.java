@@ -19,6 +19,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
@@ -145,6 +146,13 @@ public class WorkoutService {
     public List<Workout> getAllWorkouts() {
         repository.findAllWithExercises();
         return repository.findAllByOrderByWorkoutDateDescIdDesc();
+    }
+
+    // Newest first, both dates included.
+    @Transactional(readOnly = true)
+    public List<Workout> findInRange(LocalDate from, LocalDate to) {
+        repository.findInRangeWithExercises(from, to);
+        return repository.findInRange(from, to);
     }
 
     @Transactional(readOnly = true)

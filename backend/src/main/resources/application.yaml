@@ -10,6 +10,25 @@ spring:
       ddl-auto: validate
     show-sql: true
     open-in-view: false
+  ai:
+    mcp:
+      server:
+        name: fitness-tracker
+        # STATELESS: every call is complete by itself, so a restart or a deploy breaks nothing.
+        protocol: STATELESS
+        # This server only has tools.
+        capabilities:
+          resource: false
+          prompt: false
+          completion: false
+        # Sent to Claude when it connects. They guide Claude but can't force it: approval and the pain check are in code.
+        instructions: |
+          This is one person's private training journal for lifting and climbing. Follow these rules:
+          1. Plan changes are proposals only. propose_program_day saves a proposal, and the plan changes only if the user approves it in the app. Never say the plan was changed.
+          2. Never raise the load on an exercise that has a pain tag in its recent sessions. Hold or reduce only. If asked to raise it, decline and say which session has the tag.
+          3. Quote the user's notes word for word. Don't interpret them.
+          4. Describe patterns as associations ("pain was tagged in 2 of the last 3 pressing sessions"), never as causes or diagnoses.
+          5. Don't comment on bodyweight beyond neutral numbers: no praise, concern or goals.
 
 app:
   auth:
@@ -17,6 +36,8 @@ app:
     password-hash: ${APP_PASSWORD_HASH}
     jwt-secret: ${JWT_SECRET}
     token-days: 7
+  # Where I train. Decides which date "today" is for Claude's tools.
+  time-zone: ${APP_TIME_ZONE:America/New_York}
 
 server:
   port: ${PORT:8080}
