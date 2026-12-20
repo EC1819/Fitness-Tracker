@@ -1,8 +1,8 @@
 # Fitness Tracker v2 – Design Doc
 
 **Build status:** the V2 and V3 tables, the program endpoints (§6.1), the proposal endpoints (§6.2), the weekly
-check-in report (§5.1, §6.3), the climbing endpoints and reports (§5.2, §6.5) and Claude's six tools (end of §6) exist.
-Anything marked *not built yet* is design only.
+check-in report (§5.1, §6.3), the climbing endpoints and reports (§5.2, §6.5), and Claude's six tools with their OAuth
+sign-in (end of §6) exist. Anything marked *not built yet* is design only.
 
 ## 1. Goal
 
@@ -959,7 +959,7 @@ A rejected request saves nothing.
 the same date and gym, and a future date is accepted. Unknown fields are ignored (a misspelled `sent` is saved as
 `false`), and a decimal in a whole-number field is cut off (`grade` `2.5` is saved as `2`), as in §6.1.
 
-### Claude Connector Tools (built for Claude Code; OAuth for the Claude app is not built yet)
+### Claude Connector Tools (built)
 
 The backend is also an **MCP server**. MCP (Model Context Protocol) is a standard way for Claude to find out which
 functions an app offers and to call them. Each function is a **tool**: a name, a description and typed inputs. The code is
@@ -974,8 +974,9 @@ in the `mcp` package and uses Spring AI 2.0.x, the line for Spring Boot 4.1.
 | `propose_program_day` | `dayOfWeek`, `plan`, `reason`                                | The proposal's id, its status and a short diff                                  | Write (approval required) |
 | `save_weekly_checkin` | `weekStart`, `averageWeightLbs?`, `waistInches?`, `notes?`   | The saved check-in                                                              | Write                     |
 
-**Transport and login:** the tools are at `POST /mcp`. Each call is a JSON message over HTTP, with the same
-`Authorization: Bearer <token>` as `/api`. No token or a bad one is a **401**. `protocol` is `STATELESS`: the server
+**Transport and login:** the tools are at `POST /mcp`. Each call is a JSON message over HTTP with an
+`Authorization: Bearer <token>` header. The token comes from the OAuth sign-in below, or it is the same one `/api` takes.
+No token or a bad one is a **401**. `protocol` is `STATELESS`: the server
 remembers nothing between calls, so a restart or a deploy breaks nothing. `STREAMABLE` would keep a session so the server
 can send messages during a call, which these tools don't need. CORS still only covers `/api/**`.
 
@@ -1023,6 +1024,104 @@ different name. An unknown field in `plan` is ignored, so the diff is the place 
 7. Submit proposed changes for my approval before updating the active program.
 
 Claude should not directly modify my active workout program without my approval.
+
+### OAuth Sign-In for `/mcp` (built)
+
+The Claude app can't send a header I typed in, like Claude Code can. It signs in with **OAuth**: I log in on my own
+server's page, and Claude gets a token without ever seeing my password. The code is in the `oauth` package and uses Spring
+Security's own authorization server (Spring Boot picks the version).
+
+**Two roles, one app:**
+
+- The **authorization server** signs me in and hands out tokens (`OAuthServerConfig`).
+- The **resource server** owns the data and checks the token of every call (`McpSecurityConfig`).
+
+**The flow:**
+
+1. Claude calls `/mcp` without a token and gets a **401**. Its `WWW-Authenticate` header points to the first document below.
+2. **Discovery:** Claude reads `/.well-known/oauth-protected-resource/mcp` ("this server hands out my tokens"), then
+   `/.well-known/oauth-authorization-server` (the addresses of everything below).
+3. **Dynamic client registration:** Claude introduces itself at `POST /oauth2/register` and gets a client id.
+4. Claude makes up a secret text, the *verifier*, and opens `/oauth2/authorize` in my browser with only its hash. This is
+   **PKCE**.
+5. I sign in at `/login`, with the same username and password as the app, and press **Allow** on `/oauth2/consent`. The
+   answer is saved, so the same client doesn't ask again.
+6. My browser goes back to Claude with a **code** that works once, for 5 minutes.
+7. Claude sends the code and the verifier to `POST /oauth2/token`. A stolen code is useless without the verifier.
+8. Claude gets an **access token** (1 hour) for calling `/mcp`, and a **refresh token** (30 days) for getting the next pair.
+
+**Filter chains:** a request goes through the first one that matches.
+
+| Order | Addresses                                                            | Who gets in                                               |
+|-------|----------------------------------------------------------------------|-----------------------------------------------------------|
+| 1     | `/oauth2/register`, `authorize`, `token`, `jwks`, server metadata    | Anyone can register. `authorize` needs me to be signed in |
+| 2     | `/login`, `/oauth2/consent`                                          | Me. The only chain with a session (10 minutes)            |
+| 3     | `/mcp`, resource metadata                                            | An OAuth token, or the app's own login token              |
+| 4     | Everything else, so `/api` (`SecurityConfig`, unchanged)             | Only the app's own login token                            |
+
+**Rules:**
+
+- A redirect address must be exactly `https://claude.ai/api/mcp/auth_callback`, or `http://localhost` or
+  `http://127.0.0.1` with the path `/callback`, on any port. Anything else can't register.
+- Anyone can register, but a client only chooses its name and redirect address, and can do nothing until I press Allow.
+- Only the code flow with PKCE and refreshing exist. There is no password grant and no implicit grant.
+- An OAuth token is signed with RS256 and must name this server as issuer and `<issuer>/mcp` as audience. `/api` only
+  accepts HS256 tokens signed with `JWT_SECRET`, so an OAuth token can't open it.
+- Every refresh replaces the refresh token (**rotation**), and the old one stops working.
+
+**What survives a restart:** everything except a sign-in that is half done. The signing key comes from
+`OAUTH_SIGNING_KEY`. Clients, sign-ins and consents are in the V5 tables `oauth2_registered_client`,
+`oauth2_authorization` and `oauth2_authorization_consent`. Their layout is Spring's, so I don't change it.
+
+**If I lose a device**, run this in the database (Neon's SQL editor):
+
+```sql
+DELETE FROM oauth2_authorization;
+DELETE FROM oauth2_authorization_consent;
+```
+
+No refresh token works after that, so every Claude has to sign in again. An access token that is already out keeps working
+for **up to 1 hour**, because `/mcp` checks its signature and not the database. To stop those at once, also put a new
+`OAUTH_SIGNING_KEY` on Render. Changing my password does **not** sign Claude out. The app's own login token is separate:
+only a new `JWT_SECRET` ends it.
+
+**Environment variables:**
+
+| Variable            | On Render                                            | On my laptop                        |
+|---------------------|------------------------------------------------------|-------------------------------------|
+| `APP_ISSUER_URL`    | `https://<my backend>`, no slash and no `/mcp`       | Not needed: `http://localhost:8080` |
+| `OAUTH_SIGNING_KEY` | Its own key. **Without it the app doesn't start**    | Another key                         |
+
+This makes a key in PowerShell and puts it on the clipboard without showing it:
+
+```powershell
+'var g = java.security.KeyPairGenerator.getInstance("RSA"); g.initialize(2048); System.out.println(java.util.Base64.getEncoder().encodeToString(g.generateKeyPair().getPrivate().getEncoded()));' | jshell -s - | Set-Clipboard
+```
+
+**Test it with Claude Code on my laptop**, with the backend running:
+
+1. `claude mcp add --transport http fitness-oauth http://localhost:8080/mcp` (no header: with one, Claude Code skips OAuth)
+2. Start `claude`, type `/mcp`, choose `fitness-oauth` and then Authenticate. Sign in and press Allow in the browser.
+3. Ask: "Use fitness-oauth to show today's session."
+4. Restart the backend and ask again. It must work without a new sign-in.
+5. `claude mcp remove fitness-oauth`
+
+**Add it to the Claude app:** in the connector settings on claude.ai, add a custom connector with the address
+`https://<my backend>/mcp`.
+
+**Render's free plan** stops the server after 15 quiet minutes, and waking it takes about a minute. Claude waits 10 seconds,
+or 30 for a refresh. Worse, if a refresh finishes after Claude gave up, the old refresh token is already replaced and I have
+to sign in again. So a free uptime monitor should open `https://<my backend>/.well-known/oauth-authorization-server` every
+10 minutes. That needs no login and no database. Render's 750 free hours a month are enough for one server that never sleeps.
+
+**Where this differs from the docs:**
+
+- `/mcp` also accepts the app's own login token, which has no audience. The MCP specification says to refuse such a token.
+  I keep it so the Claude Code setup with a header still works.
+- Claude's docs support dynamic registration, but the newest MCP specification (2026-07-28) deprecates it and prefers
+  *client ID metadata documents*. Moving to those is a later step.
+- The newest specification also recommends an `iss` parameter in step 6. Spring doesn't send it, and the metadata doesn't
+  promise it, so clients don't expect it.
 
 ## 7. Open Questions and Design Decisions
 

@@ -1,0 +1,83 @@
+### OAuth for /mcp: the parts that don't need a browser. The sign-in itself is tested by OAuthFlowTest and by Claude Code
+### (steps in docs/design-v2.md). Request 5 registers a client, which does nothing until I sign in and press Allow.
+
+### 1. No token: 401, and the header says where to read about signing in
+POST http://localhost:8080/mcp
+Content-Type: application/json
+Accept: application/json, text/event-stream
+
+{"jsonrpc": "2.0", "id": 1, "method": "tools/list"}
+
+> {%
+    client.test("the 401 points to the resource metadata", function () {
+        client.assert(response.status === 401, "got " + response.status);
+        const header = response.headers.valueOf("WWW-Authenticate");
+        client.assert(header.includes('resource_metadata="http'), "got " + header);
+    });
+%}
+
+### 2. The resource metadata: who hands out tokens for /mcp
+GET http://localhost:8080/.well-known/oauth-protected-resource/mcp
+
+> {%
+    client.test("the resource is the address I type into Claude", function () {
+        client.assert(response.body.resource.endsWith("/mcp"), "got " + response.body.resource);
+        client.assert(response.body.authorization_servers.length === 1, "expected one server");
+    });
+%}
+
+### 3. The server metadata: where to register, sign in and get tokens
+GET http://localhost:8080/.well-known/oauth-authorization-server
+
+> {%
+    client.test("PKCE is required and there is no password grant", function () {
+        client.assert(response.body.code_challenge_methods_supported[0] === "S256", "no S256");
+        client.assert(response.body.grant_types_supported.join() === "authorization_code,refresh_token", "wrong grants");
+    });
+%}
+
+### 4. Registering with someone else's redirect address: refused
+POST http://localhost:8080/oauth2/register
+Content-Type: application/json
+
+{"client_name": "Not Claude", "redirect_uris": ["https://evil.example/callback"]}
+
+> {%
+    client.test("a bad redirect address is refused", function () {
+        client.assert(response.status === 400, "got " + response.status);
+        client.assert(response.body.error === "invalid_redirect_uri", "got " + response.body.error);
+    });
+%}
+
+### 5. Registering the way Claude Code does
+POST http://localhost:8080/oauth2/register
+Content-Type: application/json
+
+{
+  "client_name": "http-file",
+  "redirect_uris": ["http://localhost:3118/callback"],
+  "grant_types": ["authorization_code", "refresh_token"],
+  "response_types": ["code"],
+  "token_endpoint_auth_method": "none"
+}
+
+> {%
+    client.test("it gets a client id and no secret", function () {
+        client.assert(response.status === 201, "got " + response.status);
+        client.assert(response.body.client_secret === undefined, "a public client has no secret");
+    });
+    client.global.set("oauthClientId", response.body.client_id);
+%}
+
+### 6. A made-up refresh token: refused with the error Claude expects
+POST http://localhost:8080/oauth2/token
+Content-Type: application/x-www-form-urlencoded
+
+grant_type=refresh_token&client_id={{oauthClientId}}&refresh_token=made-up
+
+> {%
+    client.test("invalid_grant tells Claude to sign in again", function () {
+        client.assert(response.status === 400, "got " + response.status);
+        client.assert(response.body.error === "invalid_grant", "got " + response.body.error);
+    });
+%}

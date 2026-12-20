@@ -36,8 +36,22 @@ app:
     password-hash: ${APP_PASSWORD_HASH}
     jwt-secret: ${JWT_SECRET}
     token-days: 7
+  # OAuth sign-in for Claude at /mcp.
+  oauth:
+    # This server's public address, with no path and no slash at the end. On Render: https://<my backend>.
+    issuer-url: ${APP_ISSUER_URL:http://localhost:8080}
+    # The RSA private key that signs the OAuth tokens. It stays the same, so tokens still work after a restart.
+    signing-key: ${OAUTH_SIGNING_KEY}
   # Where I train. Decides which date "today" is for Claude's tools.
   time-zone: ${APP_TIME_ZONE:America/New_York}
 
 server:
   port: ${PORT:8080}
+  # Render receives HTTPS and passes it on as plain HTTP. This makes the app read the header that says it was HTTPS.
+  forward-headers-strategy: native
+  # Only the sign-in pages use a session. The API and /mcp don't.
+  servlet:
+    session:
+      timeout: 10m
+      cookie:
+        same-site: lax
