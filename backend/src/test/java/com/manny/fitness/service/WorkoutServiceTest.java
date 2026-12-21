@@ -9,6 +9,7 @@ import com.manny.fitness.model.SessionType;
 import com.manny.fitness.model.Workout;
 import com.manny.fitness.repository.ProgramDayRepository;
 import com.manny.fitness.repository.WorkoutRepository;
+import jakarta.validation.Validation;
 import org.junit.jupiter.api.Test;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -29,7 +30,8 @@ class WorkoutServiceTest {
     private final ProgramDayRepository programDayRepository = mock(ProgramDayRepository.class);
     // A real template with a fake transaction manager: the code inside runs, but there is no database.
     private final WorkoutService service = new WorkoutService(repository, programDayRepository,
-            new TransactionTemplate(mock(PlatformTransactionManager.class)));
+            new TransactionTemplate(mock(PlatformTransactionManager.class)),
+            Validation.buildDefaultValidatorFactory().getValidator());
 
     // An old, flat request: only the fields the first versions of the app send.
     private static WorkoutRequest flat(Long programDayId, String notes, List<ExerciseSetRequest> sets) {

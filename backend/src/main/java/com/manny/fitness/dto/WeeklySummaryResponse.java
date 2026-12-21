@@ -6,10 +6,11 @@ import java.util.List;
 
 // A read-only report built from SQL, so these are plain records and not JPA entities.
 // The nested records keep the four report sections together in one response.
+// planStartDate is the first day of the plan (app.plan-start-date). Lifts and sets only count from that day on.
 public record WeeklySummaryResponse(LocalDate weekStart, LocalDate weekEnd, List<LiftDay> lifts, Sets sets,
-                                    Climbing climbing, CheckIn checkIn) {
+                                    Climbing climbing, CheckIn checkIn, LocalDate planStartDate) {
 
-    // One planned lift day. workoutDate is null when status is "missed".
+    // One planned lift day on or after the plan start date. workoutDate is null when status is "missed".
     public record LiftDay(int dayOfWeek, String name, LocalDate plannedDate, LocalDate workoutDate, String status) {
     }
 

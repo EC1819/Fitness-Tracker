@@ -52,7 +52,10 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
         "app.auth.username=test-user",
         "app.auth.password-hash=not-used-by-this-test",
         "app.auth.jwt-secret=MDEyMzQ1Njc4OTAxMjM0NTY3ODkwMTIzNDU2Nzg5MDE=",
-        "app.auth.token-days=1"
+        "app.auth.token-days=1",
+        // "Today" here is in December 2026, before the real plan start date. An earlier start keeps get_week's
+        // done and missed lifts in the answer.
+        "app.plan-start-date=2026-11-02"
 })
 @DirtiesContext
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)

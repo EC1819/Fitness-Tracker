@@ -76,8 +76,9 @@ public class ReadTools {
 
     @McpTool(name = "get_week",
             description = "Weekly report, Monday to Sunday: each planned lift day (done, missed or upcoming), planned and "
-                    + "done sets, climbing totals and the weekly check-in. hardestSend is a grade number: -1 is VB, "
-                    + "0 is V0. checkIn is null when there is none.",
+                    + "done sets, climbing totals and the weekly check-in. Lifting only counts from planStartDate on: "
+                    + "earlier lift days are not listed, and imported history never counts. hardestSend is a grade "
+                    + "number: -1 is VB, 0 is V0. checkIn is null when there is none.",
             annotations = @McpTool.McpAnnotations(title = "Weekly report", readOnlyHint = true,
                     destructiveHint = false, idempotentHint = true, openWorldHint = false))
     public CallToolResult getWeek(
@@ -167,7 +168,8 @@ public class ReadTools {
         };
     }
 
-    // The report says "missed" for every lift without a workout, even one that is still to come.
+    // The report says "missed" for every lift without a workout, even one that is still to come. Days before the plan
+    // start date are not in the report at all, so they are never relabelled.
     private static WeeklySummaryResponse withUpcoming(WeeklySummaryResponse report, LocalDate today) {
         List<LiftDay> lifts = report.lifts().stream()
                 .map(lift -> lift.status().equals("missed") && !lift.plannedDate().isBefore(today)
@@ -175,7 +177,7 @@ public class ReadTools {
                         : lift)
                 .toList();
         return new WeeklySummaryResponse(report.weekStart(), report.weekEnd(), lifts, report.sets(),
-                report.climbing(), report.checkIn());
+                report.climbing(), report.checkIn(), report.planStartDate());
     }
 
     private ProgramView.PendingProposal pendingProposal(PlanChange proposal) {

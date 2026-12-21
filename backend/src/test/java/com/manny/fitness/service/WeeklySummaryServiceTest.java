@@ -1,9 +1,11 @@
 package com.manny.fitness.service;
 
+import com.manny.fitness.config.PlanProperties;
 import com.manny.fitness.dto.WeeklySummaryResponse;
 import com.manny.fitness.dto.WeeklySummaryResponse.CheckIn;
 import com.manny.fitness.dto.WeeklySummaryResponse.Climbing;
 import com.manny.fitness.dto.WeeklySummaryResponse.LiftDay;
+import com.manny.fitness.dto.WeeklySummaryResponse.Sets;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -11,6 +13,7 @@ import org.junit.jupiter.api.TestInstance;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.core.simple.JdbcClient;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -22,10 +25,13 @@ import static org.junit.jupiter.api.Assertions.*;
 // drops it afterwards, so it never reads or changes your real data.
 // The service uses table names with no schema, so the connection's search_path is pointed at the test schema.
 // All dates are fixed. The week under test is Monday 2026-03-02 to Sunday 2026-03-08.
+// These weeks are before the real plan start date (2027-01-11), so PLAN_START_DATE is set to an earlier Monday, the
+// same way it would be set on a server. WeeklySummaryStartDateTest tests the start date itself.
 @SpringBootTest(properties = {
         "spring.flyway.default-schema=" + WeeklySummaryServiceTest.SCHEMA,
         "spring.jpa.properties.hibernate.default_schema=" + WeeklySummaryServiceTest.SCHEMA,
-        "spring.datasource.hikari.connection-init-sql=SET search_path TO " + WeeklySummaryServiceTest.SCHEMA
+        "spring.datasource.hikari.connection-init-sql=SET search_path TO " + WeeklySummaryServiceTest.SCHEMA,
+        "PLAN_START_DATE=2026-01-05"
 })
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class WeeklySummaryServiceTest {
@@ -41,6 +47,9 @@ class WeeklySummaryServiceTest {
 
     @Autowired
     private JdbcTemplate jdbc;
+
+    @Autowired
+    private JdbcClient jdbcClient;
 
     @BeforeEach
     void emptyTheTestSchema() {
@@ -90,6 +99,24 @@ class WeeklySummaryServiceTest {
         assertEquals(new Climbing(1, 1, 1, 1, 3), summary.climbing());
         assertEquals(new CheckIn(WEEK, new BigDecimal("179.25"), new BigDecimal("32.00"), "Felt strong",
                 new BigDecimal("-1.25")), summary.checkIn());
+    }
+
+    // The default start (2027-01-11) would hide every lift of this week. PLAN_START_DATE moved it, and it shows.
+    @Test
+    void thePlanStartDateOverrideChangesTheReport() {
+        long monday = programDay(1, "LIFT", "Lift 1");
+        plannedExercise(monday, 1, "Hack squat", 3);
+        sets(workout(WEEK, monday), 2);
+
+        WeeklySummaryResponse overridden = service.getSummary(WEEK);
+        WeeklySummaryResponse withDefault = new WeeklySummaryService(jdbcClient,
+                new PlanProperties(LocalDate.of(2027, 1, 11))).getSummary(WEEK);
+
+        assertEquals(LocalDate.of(2026, 1, 5), overridden.planStartDate());
+        assertEquals(List.of(new LiftDay(1, "Lift 1", WEEK, WEEK, "done")), overridden.lifts());
+        assertEquals(new Sets(3, 2), overridden.sets());
+        assertEquals(List.of(), withDefault.lifts());
+        assertEquals(new Sets(0, 0), withDefault.sets());
     }
 
     @Test

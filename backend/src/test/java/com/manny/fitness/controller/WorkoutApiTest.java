@@ -36,7 +36,10 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
         "app.auth.username=test-user",
         "app.auth.password-hash=not-used-by-this-test",
         "app.auth.jwt-secret=MDEyMzQ1Njc4OTAxMjM0NTY3ODkwMTIzNDU2Nzg5MDE=",
-        "app.auth.token-days=1"
+        "app.auth.token-days=1",
+        // The workouts here are dated 2001, long before the real plan start date, and the weekly report only counts
+        // lifting from that date on. An earlier start keeps these tests about linking a workout to the plan.
+        "app.plan-start-date=2001-01-01"
 })
 // Spring keeps the context of every test class open until the end of the run, each with 10 database connections. One more
 // would go over PostgreSQL's default limit of 100, so this class closes its own when it is done.
@@ -139,5 +142,35 @@ class WorkoutApiTest {
                 .andExpect(jsonPath("$.programDayId").value("does not exist"));
 
         assertEquals(0, savedWorkouts());
+    }
+
+    // ---------- source ----------
+
+    private String savedSource() {
+        return jdbc.queryForObject("SELECT source FROM " + SCHEMA + ".workouts", String.class);
+    }
+
+    @Test
+    void aWorkoutPostedWithoutASourceIsApp() throws Exception {
+        postWorkout("").andExpect(status().isCreated()).andExpect(jsonPath("$.source").value("APP"));
+
+        assertEquals("APP", savedSource());
+        getJson("/api/workouts").andExpect(jsonPath("$[0].source").value("APP"));
+    }
+
+    // WorkoutRequest has no source field, and unknown JSON fields are skipped, so the app can't save IMPORT.
+    @Test
+    void aSourceInTheJsonIsIgnoredAndTheWorkoutIsSavedAsApp() throws Exception {
+        postWorkout("\"source\": \"IMPORT\", \"clientId\": \"4a6f1d1e-6d3b-4c39-9a51-2b0c3f8e7d10\",")
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.source").value("APP"));
+
+        assertEquals("APP", savedSource());
+        getJson("/api/workouts").andExpect(jsonPath("$[0].source").value("APP"));
+    }
+
+    @Test
+    void theWeeklyReportSaysWhenThePlanStarts() throws Exception {
+        getJson("/api/check-ins/weekly?weekStart=" + MONDAY).andExpect(jsonPath("$.planStartDate").value("2001-01-01"));
     }
 }

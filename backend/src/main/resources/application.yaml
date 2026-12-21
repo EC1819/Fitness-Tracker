@@ -44,6 +44,8 @@ app:
     signing-key: ${OAUTH_SIGNING_KEY}
   # Where I train. Decides which date "today" is for Claude's tools.
   time-zone: ${APP_TIME_ZONE:America/New_York}
+  # The first day of the training plan. Workouts before it are history and never count in the weekly report.
+  plan-start-date: ${PLAN_START_DATE:2027-01-11}
 
 server:
   port: ${PORT:8080}

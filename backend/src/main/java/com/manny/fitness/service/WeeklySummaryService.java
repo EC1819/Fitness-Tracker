@@ -1,5 +1,6 @@
 package com.manny.fitness.service;
 
+import com.manny.fitness.config.PlanProperties;
 import com.manny.fitness.dto.WeeklySummaryResponse;
 import com.manny.fitness.dto.WeeklySummaryResponse.CheckIn;
 import com.manny.fitness.dto.WeeklySummaryResponse.Climbing;
@@ -16,12 +17,16 @@ import java.util.List;
 // Builds the weekly report with plain SQL. It only reads, and it joins several tables, so JdbcClient is a better
 // fit than entities: nothing here is created or edited, and the result is not a table row.
 // The caller passes a Monday. weekEnd = weekStart + 6 days, so the range is exactly seven days (Monday to Sunday).
+// Lifting only counts "current training": workouts with source APP dated on or after the plan start date
+// (app.plan-start-date). Lift days planned before that date are history: not listed, never "missed", no planned sets.
 @Service
 public class WeeklySummaryService {
 
     // A: Query 2 of the design doc for any week. LEFT JOIN keeps lift days with no workout (they are "missed").
     // The ON clause holds the date range so a workout from another week cannot make a day look done.
     // planned_date puts the weekday on the calendar: Monday + (day_of_week - 1).
+    // Only current-training workouts can match (they sit in the ON clause too, so a day without one stays "missed"),
+    // and the WHERE drops the days planned before the plan start date.
     private static final String LIFTS_SQL = """
             SELECT pd.day_of_week,
                    pd.name,
@@ -32,25 +37,32 @@ public class WeeklySummaryService {
                      LEFT JOIN workouts w
                                ON w.program_day_id = pd.id
                                    AND w.workout_date BETWEEN :weekStart AND :weekEnd
+                                   AND w.source = 'APP'
+                                   AND w.workout_date >= :planStart
             WHERE pd.session_type = 'LIFT'
+              AND CAST(:weekStart AS date) + (pd.day_of_week - 1) >= :planStart
             ORDER BY pd.day_of_week, w.workout_date
             """;
 
     // B: two CTEs (named sub-queries) that each return one row, then one row that puts them side by side.
     // COALESCE: SUM over zero rows is NULL, not 0, so an empty plan would give a null instead of 0.
-    // "planned" does not use the week: the program is one weekly template (see design doc).
+    // "planned" uses the current weekly template (see design doc), but only the lift days that fall on or after the
+    // plan start date in this week. "done" counts only the sets of current-training workouts.
     private static final String SETS_SQL = """
             WITH planned AS (
                 SELECT COALESCE(SUM(pe.sets), 0) AS planned_sets
                 FROM program_days pd
                          JOIN planned_exercises pe ON pe.program_day_id = pd.id
                 WHERE pd.session_type = 'LIFT'
+                  AND CAST(:weekStart AS date) + (pd.day_of_week - 1) >= :planStart
             ),
                  done AS (
                      SELECT COUNT(*) AS done_sets
                      FROM workouts w
                               JOIN exercise_sets es ON es.workout_id = w.id
                      WHERE w.workout_date BETWEEN :weekStart AND :weekEnd
+                       AND w.source = 'APP'
+                       AND w.workout_date >= :planStart
                  )
             SELECT planned.planned_sets, done.done_sets
             FROM planned,
@@ -101,9 +113,11 @@ public class WeeklySummaryService {
             """;
 
     private final JdbcClient jdbc;
+    private final LocalDate planStart;
 
-    public WeeklySummaryService(JdbcClient jdbc) {
+    public WeeklySummaryService(JdbcClient jdbc, PlanProperties plan) {
         this.jdbc = jdbc;
+        this.planStart = plan.planStartDate();
     }
 
     // weekStart must already be a Monday; the controller checks that.
@@ -111,13 +125,14 @@ public class WeeklySummaryService {
     public WeeklySummaryResponse getSummary(LocalDate weekStart) {
         LocalDate weekEnd = weekStart.plusDays(6);
         return new WeeklySummaryResponse(weekStart, weekEnd, lifts(weekStart, weekEnd), sets(weekStart, weekEnd),
-                climbing(weekStart, weekEnd), checkIn(weekStart));
+                climbing(weekStart, weekEnd), checkIn(weekStart), planStart);
     }
 
     private List<LiftDay> lifts(LocalDate weekStart, LocalDate weekEnd) {
         return jdbc.sql(LIFTS_SQL)
                 .param("weekStart", weekStart)
                 .param("weekEnd", weekEnd)
+                .param("planStart", planStart)
                 .query((rs, rowNum) -> new LiftDay(
                         rs.getInt("day_of_week"),
                         rs.getString("name"),
@@ -131,6 +146,7 @@ public class WeeklySummaryService {
         return jdbc.sql(SETS_SQL)
                 .param("weekStart", weekStart)
                 .param("weekEnd", weekEnd)
+                .param("planStart", planStart)
                 .query((rs, rowNum) -> new Sets(rs.getLong("planned_sets"), rs.getLong("done_sets")))
                 .single();
     }

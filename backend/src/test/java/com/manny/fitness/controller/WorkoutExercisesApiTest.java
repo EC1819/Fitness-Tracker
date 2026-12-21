@@ -47,7 +47,10 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
         "app.auth.username=test-user",
         "app.auth.password-hash=not-used-by-this-test",
         "app.auth.jwt-secret=MDEyMzQ1Njc4OTAxMjM0NTY3ODkwMTIzNDU2Nzg5MDE=",
-        "app.auth.token-days=1"
+        "app.auth.token-days=1",
+        // The workouts here are dated 2001, long before the real plan start date, and the weekly report only counts
+        // lifting from that date on. An earlier start keeps this test about saving exercises.
+        "app.plan-start-date=2001-01-01"
 })
 @DirtiesContext
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)

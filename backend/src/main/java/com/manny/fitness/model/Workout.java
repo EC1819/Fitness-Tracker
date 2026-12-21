@@ -38,6 +38,11 @@ public class Workout {
     @Column(name = "client_id", unique = true)
     private UUID clientId;
 
+    // APP unless WorkoutService.importWorkout set IMPORT. An IMPORT workout must have a clientId (CHECK in V6).
+    @Enumerated(EnumType.STRING)
+    @Column(name = "source", nullable = false, length = 10)
+    private WorkoutSource source = WorkoutSource.APP;
+
     @OneToMany(mappedBy = "workout", cascade = CascadeType.ALL, orphanRemoval = true)
     @OrderBy("position")
     private List<WorkoutExercise> exercises = new ArrayList<>();
@@ -104,6 +109,14 @@ public class Workout {
 
     public void setClientId(UUID clientId) {
         this.clientId = clientId;
+    }
+
+    public WorkoutSource getSource() {
+        return source;
+    }
+
+    public void setSource(WorkoutSource source) {
+        this.source = source;
     }
 
     public ProgramDay getProgramDay() {

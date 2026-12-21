@@ -54,7 +54,8 @@ class WeeklyCheckInControllerTest {
                 new Sets(10, 7),
                 new Climbing(2, 5, 3, 1, 4),
                 new CheckIn(MONDAY, new BigDecimal("179.25"), new BigDecimal("32.00"), "Felt good",
-                        new BigDecimal("-1.25"))));
+                        new BigDecimal("-1.25")),
+                LocalDate.of(2026, 1, 5)));
 
         mockMvc.perform(get("/api/check-ins/weekly").param("weekStart", "2026-03-02"))
                 .andExpect(status().isOk())
@@ -75,13 +76,15 @@ class WeeklyCheckInControllerTest {
                 .andExpect(jsonPath("$.checkIn.averageWeightLbs").value(179.25))
                 .andExpect(jsonPath("$.checkIn.waistInches").value(32.0))
                 .andExpect(jsonPath("$.checkIn.notes").value("Felt good"))
-                .andExpect(jsonPath("$.checkIn.weightChange").value(-1.25));
+                .andExpect(jsonPath("$.checkIn.weightChange").value(-1.25))
+                .andExpect(jsonPath("$.planStartDate").value("2026-01-05"));
     }
 
     @Test
     void aMissingCheckInAndNoSendsAreNullInTheJson() throws Exception {
         when(service.getSummary(MONDAY)).thenReturn(new WeeklySummaryResponse(
-                MONDAY, LocalDate.of(2026, 3, 8), List.of(), new Sets(0, 0), new Climbing(0, 0, 0, 0, null), null));
+                MONDAY, LocalDate.of(2026, 3, 8), List.of(), new Sets(0, 0), new Climbing(0, 0, 0, 0, null), null,
+                LocalDate.of(2026, 1, 5)));
 
         mockMvc.perform(get("/api/check-ins/weekly").param("weekStart", "2026-03-02"))
                 .andExpect(status().isOk())

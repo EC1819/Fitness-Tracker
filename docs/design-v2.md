@@ -287,6 +287,39 @@ It is nullable because sets logged before V2 have no RIR value. When provided, i
 set. Requests without them work as before and store `NULL`. A `programDayId` that does not exist is a 400 with
 `{"programDayId": "does not exist"}`, and nothing is saved. Every workout response includes both.
 
+**`workouts.source` (V6)**
+
+| Column   | Data Type   | Nullable | Description                                                  |
+|----------|-------------|----------|--------------------------------------------------------------|
+| `source` | VARCHAR(10) | No       | Where the workout came from: `APP` (default) or `IMPORT`     |
+
+```sql
+ALTER TABLE workouts
+    ADD COLUMN source VARCHAR(10) NOT NULL DEFAULT 'APP',
+    ADD CONSTRAINT workouts_source_valid CHECK (source IN ('APP', 'IMPORT')),
+    ADD CONSTRAINT workouts_import_has_client_id CHECK (source = 'APP' OR client_id IS NOT NULL);
+```
+
+- Every row that existed before V6 became `APP` through the default. V6 changed no other column, row or table.
+- `APP` is every workout saved through `POST /api/workouts`. `WorkoutRequest` has no `source` field, and Spring Boot's
+  Jackson setup skips unknown JSON fields, so a `"source"` in the body has no effect: the app can't save `IMPORT`.
+- `IMPORT` is history from before the app. An `IMPORT` row must have a `client_id` (second `CHECK`), and `client_id` is
+  already `UNIQUE` (V4, `workouts_client_id_key`), so the same imported workout can't be saved twice.
+- **Internal import path.** `WorkoutService.importWorkout(request)` is the only code that creates `IMPORT` workouts. It
+  refuses a request without a `clientId` (`{"clientId": "must not be null"}`), runs the same Bean Validation rules
+  `@Valid` runs for an app save (`ConstraintViolationException` when one breaks) and the same database lookups
+  (`programDayId`, `plannedExerciseId`). It is idempotent: a `clientId` that is already saved returns that workout and
+  inserts nothing. No controller and no Claude tool calls it; `WorkoutSourceRulesTest` fails if one starts to.
+- `source` is in every workout response (`GET /api/workouts`, `GET /api/workouts/{id}`, the `POST` answer) and on each
+  workout of `get_recent_logs`.
+
+**Plan start date.** `app.plan-start-date` (`PLAN_START_DATE`, default `2027-01-11`, a Monday) is the first day of the
+training plan; everything before it is history. It is read into `PlanProperties` as a `LocalDate`. A value that isn't a
+date (or is empty) stops the app at startup with `PLAN_START_DATE must be a date like 2027-01-11, but was '…'`.
+
+A workout is **current training** only if `source = 'APP'` and `workout_date >=` the plan start date. The weekly report
+(§5.1, §6.3) and `get_week` count only current training for lifting.
+
 ### 4.8 Relationships and Deletion Behavior
 
 | Child column                       | References          | When the parent is deleted       |
@@ -416,7 +449,10 @@ FROM program_days pd
          LEFT JOIN workouts w
                    ON w.program_day_id = pd.id
                        AND w.workout_date BETWEEN :weekStart AND :weekEnd
+                       AND w.source = 'APP'
+                       AND w.workout_date >= :planStart
 WHERE pd.session_type = 'LIFT'
+  AND CAST(:weekStart AS date) + (pd.day_of_week - 1) >= :planStart
 ORDER BY pd.day_of_week, w.workout_date;
 ```
 
@@ -428,6 +464,11 @@ ORDER BY pd.day_of_week, w.workout_date;
 - A day is `done` if a workout in that week is linked to it (`workouts.program_day_id`), whatever date it was done on.
   A day later in the week that has not happened yet is also `missed`.
 - If two workouts in the same week are linked to the same day, that day appears twice.
+- **Plan start date (V6).** `:planStart` is `app.plan-start-date`. A lift day whose `planned_date` is before it is
+  history: the `WHERE` leaves it out, so it is never `missed`. Only current-training workouts (`source = 'APP'`, dated on
+  or after the start) can make a day `done`; they sit in the `ON` clause for the same reason as the date range. An
+  `IMPORT` workout, or an app workout dated before the start, never makes a day done. A week entirely before the start
+  has no lifts.
 
 #### B. Sets
 
@@ -437,12 +478,15 @@ WITH planned AS (
     FROM program_days pd
              JOIN planned_exercises pe ON pe.program_day_id = pd.id
     WHERE pd.session_type = 'LIFT'
+      AND CAST(:weekStart AS date) + (pd.day_of_week - 1) >= :planStart
 ),
      done AS (
          SELECT COUNT(*) AS done_sets
          FROM workouts w
                   JOIN exercise_sets es ON es.workout_id = w.id
          WHERE w.workout_date BETWEEN :weekStart AND :weekEnd
+           AND w.source = 'APP'
+           AND w.workout_date >= :planStart
      )
 SELECT planned.planned_sets, done.done_sets
 FROM planned,
@@ -457,8 +501,11 @@ FROM planned,
   an empty plan would give a null instead of 0. `COUNT(*)` never returns `NULL`.
 - **Assumptions.** `program_days` is one weekly template with no week column, so `plannedSets` is the *current* plan's
   weekly total, even when asking about a past week. If the plan changed since then, an old week is compared with
-  today's plan. `doneSets` counts every set in that week's workouts, including workouts not linked to a program day
-  and exercises that are not in the plan.
+  today's plan. `doneSets` counts every set in that week's current-training workouts, including workouts not linked
+  to a program day and exercises that are not in the plan.
+- **Plan start date (V6).** `plannedSets` only adds the lift days of this week that fall on or after the plan start
+  date: 0 for a week entirely before it, part of the week when it starts mid-week. `doneSets` only counts workouts with
+  `source = 'APP'` dated on or after the start.
 
 #### C. Climbing
 
@@ -796,11 +843,15 @@ queries are A–D in §5.1.
     "waistInches": 32.00,
     "notes": "Felt strong",
     "weightChange": -1.25
-  }
+  },
+  "planStartDate": "2026-01-05"
 }
 ```
 
-- `lifts` is empty when there are no planned `LIFT` days. `status` is `done` or `missed`.
+- `lifts` is empty when there are no planned `LIFT` days, or when the whole week is before `planStartDate`. Lift days
+  before `planStartDate` are never listed. `status` is `done` or `missed`.
+- `planStartDate` is `app.plan-start-date` (`PLAN_START_DATE`, default `2027-01-11`). Lifts and sets only count from
+  that day on, and only workouts saved in the app (`source` `APP`) count; climbing and the check-in don't use it.
 - `climbing` is always present. An empty week gives zeros and `"hardestSend": null`. `hardestSend` is a grade number
   (VB = -1, V0 = 0), not a label.
 - `checkIn` is `null` when there is no check-in for that week (the response is still 200, because the other sections
@@ -968,8 +1019,8 @@ in the `mcp` package and uses Spring AI 2.0.x, the line for Spring Boot 4.1.
 | Tool                  | Inputs                                                       | What it returns                                                                 | Access                    |
 |-----------------------|--------------------------------------------------------------|---------------------------------------------------------------------------------|---------------------------|
 | `get_today`           | none                                                         | Today's session, whether it's done, and each exercise's target, alternatives, pinned note and last note and tags | Read |
-| `get_week`            | `weekStart?` (a Monday, default this week)                   | The weekly report (§6.3). A lift still to come is `upcoming`, not `missed`      | Read                      |
-| `get_recent_logs`     | `days?` (1–90, default 28)                                   | Workouts and climbing sessions, newest first, with swaps, skips, notes, tags and sets | Read                |
+| `get_week`            | `weekStart?` (a Monday, default this week)                   | The weekly report (§6.3), with `planStartDate`. A lift still to come is `upcoming`, not `missed` | Read     |
+| `get_recent_logs`     | `days?` (1–90, default 28)                                   | Workouts (each with its `source`) and climbing sessions, newest first, with swaps, skips, notes, tags and sets | Read |
 | `get_program`         | none                                                         | The whole plan, and the proposals still waiting                                 | Read                      |
 | `propose_program_day` | `dayOfWeek`, `plan`, `reason`                                | The proposal's id, its status and a short diff                                  | Write (approval required) |
 | `save_weekly_checkin` | `weekStart`, `averageWeightLbs?`, `waistInches?`, `notes?`   | The saved check-in                                                              | Write                     |
@@ -986,6 +1037,14 @@ tools run the same validation rules themselves.
 
 **Today** is the date in `app.time-zone` (default `America/New_York`, or the `APP_TIME_ZONE` variable), because the
 server's own clock may be in UTC. The REST endpoints still get their dates from the client.
+
+**Before the plan start date.** `get_week` is the report with `missed` relabelled `upcoming` for lifts still to come.
+Lift days before the start date aren't in the report, so they are never relabelled; a week before the start has no
+lifts. `get_today` and `GET /api/program/today` (the Today screen's card) don't use the start date: they show the
+weekday's planned session on any date, and the Today card's Start button works. A workout logged then is saved as `APP`
+but is history and never counts in the report. `get_today`'s `done` still means "a workout today is linked to this
+day", whatever its `source` and date, so it also counts `IMPORT` workouts and ones before the start date. That is a
+known difference from the report, left for a later session.
 
 **`propose_program_day`** takes the whole day, in the shape `get_program` returns. It saves a `PROPOSED` row by `CLAUDE`
 through the same service as §6.2 and never changes the plan. It refuses:

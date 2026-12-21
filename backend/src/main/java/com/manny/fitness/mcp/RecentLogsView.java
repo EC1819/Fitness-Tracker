@@ -11,6 +11,7 @@ import com.manny.fitness.model.ClimbSession;
 import com.manny.fitness.model.ExerciseStatus;
 import com.manny.fitness.model.Gym;
 import com.manny.fitness.model.Workout;
+import com.manny.fitness.model.WorkoutSource;
 import com.manny.fitness.service.ExerciseNames;
 
 import java.time.LocalDate;
@@ -21,12 +22,14 @@ import java.util.List;
 public record RecentLogsView(LocalDate from, LocalDate to, List<LoggedWorkout> workouts,
                              List<LoggedClimbing> climbing) {
 
-    // plannedDay is missing when the workout isn't linked to the plan.
+    // plannedDay is missing when the workout isn't linked to the plan. source is APP (logged in the app) or IMPORT
+    // (history from before the app).
     @JsonInclude(JsonInclude.Include.NON_EMPTY)
-    public record LoggedWorkout(LocalDate date, String plannedDay, String notes, List<LoggedExercise> exercises) {
+    public record LoggedWorkout(LocalDate date, WorkoutSource source, String plannedDay, String notes,
+                                List<LoggedExercise> exercises) {
 
         static LoggedWorkout from(Workout workout) {
-            return new LoggedWorkout(workout.getWorkoutDate(),
+            return new LoggedWorkout(workout.getWorkoutDate(), workout.getSource(),
                     workout.getProgramDay() == null ? null : workout.getProgramDay().getName(), workout.getNotes(),
                     WorkoutResponse.from(workout).exercises().stream().map(LoggedExercise::from).toList());
         }

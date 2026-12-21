@@ -128,14 +128,16 @@ class ReadToolsTest {
                         new LiftDay(3, "B", MONDAY.plusDays(2), null, "missed"),
                         new LiftDay(4, "C", THURSDAY, null, "missed"),
                         new LiftDay(5, "D", MONDAY.plusDays(4), null, "missed")),
-                new Sets(40, 10), new Climbing(0, 0, 0, 0, null), null));
+                new Sets(40, 10), new Climbing(0, 0, 0, 0, null), null, LocalDate.of(2027, 1, 11)));
 
-        JsonNode lifts = json(tools.getWeek(null)).get("lifts");
+        JsonNode week = json(tools.getWeek(null));
+        JsonNode lifts = week.get("lifts");
 
         assertEquals("done", lifts.get(0).get("status").asString());
         assertEquals("missed", lifts.get(1).get("status").asString());
         assertEquals("upcoming", lifts.get(2).get("status").asString());
         assertEquals("upcoming", lifts.get(3).get("status").asString());
+        assertEquals("2027-01-11", week.get("planStartDate").asString());
     }
 
     @Test

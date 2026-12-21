@@ -101,6 +101,9 @@ stands alone: if one fails, only its own sections show an error with Retry.
 - [ ] **6. `GET /api/check-ins/weekly?weekStart=2027-01-04`** uses `lifts`, `sets` and `climbing` from the report.
   - `weekStart` must be a Monday. The report calls every unfinished lift `missed`, also future ones, so the week strip
     compares the date with today. Two workouts linked to one day give two rows, so days are counted, not rows.
+  - `planStartDate` (new, additive) is the first day of the plan (default `2027-01-11`). Lift days before it are not in
+    `lifts`, and `sets` only counts from it, so a week before it shows no lift rings and "0 of 0 · 0 of 0 sets". Only
+    workouts saved in the app (`source` `APP`) on or after it make a lift done. No screen reads `planStartDate` yet.
   - On Sunday, `checkIn` says whether the check-in row is done.
   - All of Today's calls run again after a workout or climbing session is saved. A lift counts as done when a workout was saved with
     its `programDayId`.
@@ -137,7 +140,10 @@ Response: `measurementDate`, `bodyFatPercentage`, `ffmi`.
 ### Workouts
 
 Response: a list, newest first, of `id`, `workoutDate`, `programDayId`, `notes`, `startedAt`, `finishedAt`,
-`exercises` and `sets`.
+`exercises`, `sets` and `source`.
+
+- `source` (new, additive) is `APP` for every workout saved by the app, or `IMPORT` for imported history. A `source`
+  sent in a `POST` body is ignored; the app always saves `APP`. No screen reads it yet.
 
 - Each exercise has `id`, `position`, `exerciseName`, `plannedExerciseId`, `plannedExerciseName`, `status` (`DONE` or
   `SKIPPED`), `changeReason`, `note`, `tags` and its own `sets`.

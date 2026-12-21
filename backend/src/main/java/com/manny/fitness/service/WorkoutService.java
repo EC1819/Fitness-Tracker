@@ -11,8 +11,12 @@ import com.manny.fitness.model.PlannedExercise;
 import com.manny.fitness.model.ProgramDay;
 import com.manny.fitness.model.Workout;
 import com.manny.fitness.model.WorkoutExercise;
+import com.manny.fitness.model.WorkoutSource;
 import com.manny.fitness.repository.ProgramDayRepository;
 import com.manny.fitness.repository.WorkoutRepository;
+import jakarta.validation.ConstraintViolation;
+import jakarta.validation.ConstraintViolationException;
+import jakarta.validation.Validator;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -24,7 +28,9 @@ import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.stream.IntStream;
 
@@ -38,24 +44,49 @@ public class WorkoutService {
     private final WorkoutRepository repository;
     private final ProgramDayRepository programDayRepository;
     private final TransactionTemplate transaction;
+    private final Validator validator;
 
     public WorkoutService(WorkoutRepository repository, ProgramDayRepository programDayRepository,
-                          TransactionTemplate transaction) {
+                          TransactionTemplate transaction, Validator validator) {
         this.repository = repository;
         this.programDayRepository = programDayRepository;
         this.transaction = transaction;
+        this.validator = validator;
+    }
+
+    // Every workout saved through the API is APP. WorkoutRequest has no source field, so a "source" in the JSON is
+    // ignored (Spring Boot's Jackson setup skips unknown fields) and can't change that.
+    public SavedWorkout createWorkout(WorkoutRequest request) {
+        return save(request, WorkoutSource.APP);
+    }
+
+    // INTERNAL ONLY: saves one workout of imported history as IMPORT. No controller or Claude tool may call it
+    // (WorkoutSourceRulesTest checks that). The clientId is required, because it is what makes a second import of the
+    // same workout return the saved one instead of adding a copy. The request gets the same rules as an app save:
+    // the annotations that @Valid runs in the controller are run here by hand, then the same lookups as an app save.
+    public SavedWorkout importWorkout(WorkoutRequest request) {
+        Objects.requireNonNull(request, "request");
+        if (request.clientId() == null) {
+            throw new InvalidFieldException("clientId", "must not be null");
+        }
+        Set<ConstraintViolation<WorkoutRequest>> violations = validator.validate(request);
+        if (!violations.isEmpty()) {
+            throw new ConstraintViolationException(violations);
+        }
+        return save(request, WorkoutSource.IMPORT);
     }
 
     // Not @Transactional on purpose. When two requests with the same clientId arrive at once, both can find nothing and
     // both insert. The UNIQUE constraint refuses the second one, and PostgreSQL then ignores everything else in that
     // transaction. So the insert has its own transaction, and reading the winner's workout happens in a new one.
-    public SavedWorkout createWorkout(WorkoutRequest request) {
+    // An existing clientId returns the saved workout as it is, whatever its source.
+    private SavedWorkout save(WorkoutRequest request, WorkoutSource source) {
         Optional<Workout> earlier = findByClientId(request.clientId());
         if (earlier.isPresent()) {
             return new SavedWorkout(earlier.get(), false);
         }
         try {
-            return new SavedWorkout(transaction.execute(status -> insert(request)), true);
+            return new SavedWorkout(transaction.execute(status -> insert(request, source)), true);
         } catch (DataIntegrityViolationException ex) {
             // Any other broken rule finds no workout here and stays an error.
             return findByClientId(request.clientId())
@@ -72,9 +103,10 @@ public class WorkoutService {
     }
 
     // Looking up the plan and saving the workout happen in one transaction. A wrong id saves nothing.
-    private Workout insert(WorkoutRequest request) {
+    private Workout insert(WorkoutRequest request, WorkoutSource source) {
         Workout workout = new Workout(request.workoutDate(), request.notes());
         workout.setClientId(request.clientId());
+        workout.setSource(source);
         workout.setTimes(request.startedAt(), request.finishedAt());
         if (request.programDayId() != null) {
             workout.setProgramDay(programDayRepository.findById(request.programDayId())

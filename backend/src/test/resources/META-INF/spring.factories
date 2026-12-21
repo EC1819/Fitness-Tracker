@@ -1,0 +1,3 @@
+# Test classpath only: runs LocalDatabaseGuard in every Spring test, before any database connection is made.
+org.springframework.boot.EnvironmentPostProcessor=\
+com.manny.fitness.LocalDatabaseGuard
