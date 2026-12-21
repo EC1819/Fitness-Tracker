@@ -3,3 +3,7 @@
   color: var(--text-2);
   font: var(--t-footnote);
 }
+
+.personal-records__scope {
+  padding-bottom: var(--s-3);
+}

@@ -1,11 +1,12 @@
 package com.manny.fitness.service;
 
-import com.manny.fitness.config.PlanProperties;
 import com.manny.fitness.dto.WeeklySummaryResponse;
 import com.manny.fitness.dto.WeeklySummaryResponse.CheckIn;
 import com.manny.fitness.dto.WeeklySummaryResponse.Climbing;
 import com.manny.fitness.dto.WeeklySummaryResponse.LiftDay;
+import com.manny.fitness.dto.WeeklySummaryResponse.OtherWorkout;
 import com.manny.fitness.dto.WeeklySummaryResponse.Sets;
+import com.manny.fitness.model.WorkoutSource;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -17,8 +18,9 @@ import java.util.List;
 // Builds the weekly report with plain SQL. It only reads, and it joins several tables, so JdbcClient is a better
 // fit than entities: nothing here is created or edited, and the result is not a table row.
 // The caller passes a Monday. weekEnd = weekStart + 6 days, so the range is exactly seven days (Monday to Sunday).
-// Lifting only counts "current training": workouts with source APP dated on or after the plan start date
-// (app.plan-start-date). Lift days planned before that date are history: not listed, never "missed", no planned sets.
+// Lifting only counts "current training" (CurrentTraining: source APP, dated on or after app.plan-start-date). Lift days
+// planned before that date are history: not listed, never "missed", no planned sets. The week's workouts that don't
+// make a plan day done are listed in otherWorkouts, which only shows them and changes no count.
 @Service
 public class WeeklySummaryService {
 
@@ -37,12 +39,11 @@ public class WeeklySummaryService {
                      LEFT JOIN workouts w
                                ON w.program_day_id = pd.id
                                    AND w.workout_date BETWEEN :weekStart AND :weekEnd
-                                   AND w.source = 'APP'
-                                   AND w.workout_date >= :planStart
+                                   AND %s
             WHERE pd.session_type = 'LIFT'
               AND CAST(:weekStart AS date) + (pd.day_of_week - 1) >= :planStart
             ORDER BY pd.day_of_week, w.workout_date
-            """;
+            """.formatted(CurrentTraining.SQL);
 
     // B: two CTEs (named sub-queries) that each return one row, then one row that puts them side by side.
     // COALESCE: SUM over zero rows is NULL, not 0, so an empty plan would give a null instead of 0.
@@ -61,13 +62,33 @@ public class WeeklySummaryService {
                      FROM workouts w
                               JOIN exercise_sets es ON es.workout_id = w.id
                      WHERE w.workout_date BETWEEN :weekStart AND :weekEnd
-                       AND w.source = 'APP'
-                       AND w.workout_date >= :planStart
+                       AND %s
                  )
             SELECT planned.planned_sets, done.done_sets
             FROM planned,
                  done
-            """;
+            """.formatted(CurrentTraining.SQL);
+
+    // E: the week's workouts that don't make a plan day done: every workout without a plan day, and linked ones that
+    // aren't current training. counts_toward_sets is the current-training rule itself, so it is true exactly for the
+    // workouts whose sets "done" (query B) counts: an extra session after the start date, not linked to the plan.
+    // LEFT JOIN keeps a workout with no sets (0 sets, 0 exercises). COUNT(es.id) skips the NULLs that adds.
+    // GROUP BY w.id is enough to select w's other columns: id is the primary key, so they can't differ in a group.
+    // exercise_count is the number of different exercise names that have sets.
+    private static final String OTHER_WORKOUTS_SQL = """
+            SELECT w.id,
+                   w.workout_date,
+                   w.source,
+                   COUNT(DISTINCT es.exercise_name) AS exercise_count,
+                   COUNT(es.id)                     AS set_count,
+                   %1$s                             AS counts_toward_sets
+            FROM workouts w
+                     LEFT JOIN exercise_sets es ON es.workout_id = w.id
+            WHERE w.workout_date BETWEEN :weekStart AND :weekEnd
+              AND (w.program_day_id IS NULL OR NOT %1$s)
+            GROUP BY w.id
+            ORDER BY w.workout_date, w.id
+            """.formatted(CurrentTraining.SQL);
 
     // C: no GROUP BY, so this is one aggregate over the whole week and it always returns exactly one row.
     // LEFT JOIN: a session with no climbs still counts as a session.
@@ -115,9 +136,9 @@ public class WeeklySummaryService {
     private final JdbcClient jdbc;
     private final LocalDate planStart;
 
-    public WeeklySummaryService(JdbcClient jdbc, PlanProperties plan) {
+    public WeeklySummaryService(JdbcClient jdbc, CurrentTraining currentTraining) {
         this.jdbc = jdbc;
-        this.planStart = plan.planStartDate();
+        this.planStart = currentTraining.planStart();
     }
 
     // weekStart must already be a Monday; the controller checks that.
@@ -125,7 +146,7 @@ public class WeeklySummaryService {
     public WeeklySummaryResponse getSummary(LocalDate weekStart) {
         LocalDate weekEnd = weekStart.plusDays(6);
         return new WeeklySummaryResponse(weekStart, weekEnd, lifts(weekStart, weekEnd), sets(weekStart, weekEnd),
-                climbing(weekStart, weekEnd), checkIn(weekStart), planStart);
+                climbing(weekStart, weekEnd), checkIn(weekStart), planStart, otherWorkouts(weekStart, weekEnd));
     }
 
     private List<LiftDay> lifts(LocalDate weekStart, LocalDate weekEnd) {
@@ -149,6 +170,21 @@ public class WeeklySummaryService {
                 .param("planStart", planStart)
                 .query((rs, rowNum) -> new Sets(rs.getLong("planned_sets"), rs.getLong("done_sets")))
                 .single();
+    }
+
+    private List<OtherWorkout> otherWorkouts(LocalDate weekStart, LocalDate weekEnd) {
+        return jdbc.sql(OTHER_WORKOUTS_SQL)
+                .param("weekStart", weekStart)
+                .param("weekEnd", weekEnd)
+                .param("planStart", planStart)
+                .query((rs, rowNum) -> new OtherWorkout(
+                        rs.getLong("id"),
+                        rs.getObject("workout_date", LocalDate.class),
+                        WorkoutSource.valueOf(rs.getString("source")),
+                        rs.getLong("exercise_count"),
+                        rs.getLong("set_count"),
+                        rs.getBoolean("counts_toward_sets")))
+                .list();
     }
 
     private Climbing climbing(LocalDate weekStart, LocalDate weekEnd) {

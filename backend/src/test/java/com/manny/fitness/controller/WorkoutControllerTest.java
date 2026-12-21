@@ -8,6 +8,8 @@ import com.manny.fitness.model.ExerciseSet;
 import com.manny.fitness.model.ProgramDay;
 import com.manny.fitness.model.SessionType;
 import com.manny.fitness.model.Workout;
+import com.manny.fitness.service.HistoryScope;
+import com.manny.fitness.service.TrainingHistoryService;
 import com.manny.fitness.service.WorkoutService;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -36,7 +38,8 @@ class WorkoutControllerTest {
     private static final LocalDate DAY = LocalDate.of(2001, 3, 5);
 
     private final WorkoutService service = mock(WorkoutService.class);
-    private final MockMvc mockMvc = MockMvcBuilders.standaloneSetup(new WorkoutController(service))
+    private final TrainingHistoryService history = mock(TrainingHistoryService.class);
+    private final MockMvc mockMvc = MockMvcBuilders.standaloneSetup(new WorkoutController(service, history))
             .setControllerAdvice(new GlobalExceptionHandler())
             .build();
 
@@ -174,7 +177,7 @@ class WorkoutControllerTest {
     void theListIncludesTheNewFields() throws Exception {
         ProgramDay day = new ProgramDay(1, SessionType.LIFT, "Legs", null, null);
         ReflectionTestUtils.setField(day, "id", 3L);
-        when(service.getAllWorkouts()).thenReturn(List.of(workout(day, 1), workout(null, null)));
+        when(history.workouts(HistoryScope.ALL_TIME)).thenReturn(List.of(workout(day, 1), workout(null, null)));
 
         mockMvc.perform(get("/api/workouts"))
                 .andExpect(status().isOk())
@@ -182,6 +185,24 @@ class WorkoutControllerTest {
                 .andExpect(jsonPath("$[0].sets[0].repsLeft").value(1))
                 .andExpect(jsonPath("$[1].programDayId").isEmpty())
                 .andExpect(jsonPath("$[1].sets[0].repsLeft").isEmpty());
+    }
+
+    @Test
+    void theListPassesTheScopeAndNoScopeIsAllTime() throws Exception {
+        mockMvc.perform(get("/api/workouts").param("scope", "current")).andExpect(status().isOk());
+        verify(history).workouts(HistoryScope.CURRENT);
+
+        mockMvc.perform(get("/api/workouts").param("scope", "all-time")).andExpect(status().isOk());
+        mockMvc.perform(get("/api/workouts")).andExpect(status().isOk());
+        verify(history, times(2)).workouts(HistoryScope.ALL_TIME);
+    }
+
+    @Test
+    void anUnknownScopeOnTheListIs400() throws Exception {
+        mockMvc.perform(get("/api/workouts").param("scope", "imported"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.scope").value("must be current or all-time"));
+        verifyNoInteractions(history);
     }
 
     // ---------- the new form: exercises ----------

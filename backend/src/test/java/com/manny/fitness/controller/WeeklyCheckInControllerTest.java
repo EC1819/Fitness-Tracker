@@ -4,10 +4,12 @@ import com.manny.fitness.dto.WeeklySummaryResponse;
 import com.manny.fitness.dto.WeeklySummaryResponse.CheckIn;
 import com.manny.fitness.dto.WeeklySummaryResponse.Climbing;
 import com.manny.fitness.dto.WeeklySummaryResponse.LiftDay;
+import com.manny.fitness.dto.WeeklySummaryResponse.OtherWorkout;
 import com.manny.fitness.dto.WeeklySummaryResponse.Sets;
 import com.manny.fitness.dto.WeeklyCheckInRequest;
 import com.manny.fitness.exception.GlobalExceptionHandler;
 import com.manny.fitness.model.WeeklyCheckIn;
+import com.manny.fitness.model.WorkoutSource;
 import com.manny.fitness.service.WeeklyCheckInService;
 import com.manny.fitness.service.WeeklyCheckInService.SavedCheckIn;
 import com.manny.fitness.service.WeeklySummaryService;
@@ -55,7 +57,8 @@ class WeeklyCheckInControllerTest {
                 new Climbing(2, 5, 3, 1, 4),
                 new CheckIn(MONDAY, new BigDecimal("179.25"), new BigDecimal("32.00"), "Felt good",
                         new BigDecimal("-1.25")),
-                LocalDate.of(2026, 1, 5)));
+                LocalDate.of(2026, 1, 5),
+                List.of(new OtherWorkout(12, LocalDate.of(2026, 3, 3), WorkoutSource.APP, 3, 9, true))));
 
         mockMvc.perform(get("/api/check-ins/weekly").param("weekStart", "2026-03-02"))
                 .andExpect(status().isOk())
@@ -77,14 +80,22 @@ class WeeklyCheckInControllerTest {
                 .andExpect(jsonPath("$.checkIn.waistInches").value(32.0))
                 .andExpect(jsonPath("$.checkIn.notes").value("Felt good"))
                 .andExpect(jsonPath("$.checkIn.weightChange").value(-1.25))
-                .andExpect(jsonPath("$.planStartDate").value("2026-01-05"));
+                .andExpect(jsonPath("$.planStartDate").value("2026-01-05"))
+                .andExpect(jsonPath("$.otherWorkouts.length()").value(1))
+                .andExpect(jsonPath("$.otherWorkouts[0].id").value(12))
+                .andExpect(jsonPath("$.otherWorkouts[0].date").value("2026-03-03"))
+                .andExpect(jsonPath("$.otherWorkouts[0].source").value("APP"))
+                .andExpect(jsonPath("$.otherWorkouts[0].exerciseCount").value(3))
+                .andExpect(jsonPath("$.otherWorkouts[0].setCount").value(9))
+                .andExpect(jsonPath("$.otherWorkouts[0].countsTowardSets").value(true))
+                .andExpect(jsonPath("$.otherWorkouts[0].notes").doesNotExist());
     }
 
     @Test
     void aMissingCheckInAndNoSendsAreNullInTheJson() throws Exception {
         when(service.getSummary(MONDAY)).thenReturn(new WeeklySummaryResponse(
                 MONDAY, LocalDate.of(2026, 3, 8), List.of(), new Sets(0, 0), new Climbing(0, 0, 0, 0, null), null,
-                LocalDate.of(2026, 1, 5)));
+                LocalDate.of(2026, 1, 5), List.of()));
 
         mockMvc.perform(get("/api/check-ins/weekly").param("weekStart", "2026-03-02"))
                 .andExpect(status().isOk())

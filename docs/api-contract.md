@@ -1,7 +1,7 @@
 # API contract: what the frontend calls today
 
 This is the "must keep working" checklist for the redesign. It lists every API call in `frontend/src`
-(35 calls, 25 different method + path pairs). After a screen is rebuilt, check that its calls below still send the same
+(36 calls, 25 different method + path pairs; a `?scope=` value doesn't make a new pair). After a screen is rebuilt, check that its calls below still send the same
 method, path and body, and still handle the same statuses.
 
 To find the calls again: search `frontend/src` for `apiFetch(`, `useApi(` and `sendRequest(`. `useApi`
@@ -35,11 +35,11 @@ These live in `frontend/src/api.js`, which the redesign does not change.
 | 10 | `GET` | `/api/measurements` | none | `features/body/MeasurementsSection.jsx` | Progress |
 | 11 | `POST` | `/api/measurements` | yes | `components/MeasurementForm.jsx` | Progress (add sheet) |
 | 12 | `GET` | `/api/metrics` | none | `features/body/MeasurementsSection.jsx` | Progress |
-| 13 | `GET` | `/api/workouts` | none | `screens/WorkoutsScreen.jsx` | Strength |
+| 13 | `GET` | `/api/workouts` (no scope = all-time) | none | `screens/WorkoutsScreen.jsx` | Strength |
 | 14 | `POST` | `/api/workouts` | yes | `components/WorkoutForm.jsx` | Strength (add popup) |
 | 15 | `DELETE` | `/api/workouts/{id}` | none | `features/workout/saveWorkout.js` | Strength: workout details; Finish sheet, replacing an earlier save |
-| 16 | `GET` | `/api/workouts` | none | `features/workout/WorkoutLogger.jsx` | Active workout |
-| 17 | `GET` | `/api/exercises/best-sets` | none | `features/workout/WorkoutLogger.jsx` | Active workout |
+| 16 | `GET` | `/api/workouts?scope=current` | none | `features/workout/WorkoutLogger.jsx` | Active workout |
+| 17 | `GET` | `/api/exercises/best-sets?scope=current` | none | `features/workout/WorkoutLogger.jsx` | Active workout |
 | 18 | `GET` | `/api/program` | none | `features/workout/WorkoutLogger.jsx` | Active workout |
 | 19 | `POST` | `/api/workouts` | yes | `features/workout/saveWorkout.js` | Active workout |
 | 20 | `GET` | `/api/climb-sessions?from=2000-01-01&to=` | none | `screens/ClimbingScreen.jsx` | Climbing |
@@ -49,15 +49,16 @@ These live in `frontend/src/api.js`, which the redesign does not change.
 | 24 | `GET` | `/api/check-ins/weekly?weekStart=` | none | `screens/ProgressScreen.jsx` | Progress: check-in row |
 | 25 | `GET` | `/api/check-ins/weekly?weekStart=` | none | `features/body/CheckInSheet.jsx` | Check-in sheet |
 | 26 | `PUT` | `/api/check-ins/{weekStart}` | yes | `features/body/CheckInSheet.jsx` | Check-in sheet |
-| 27 | `GET` | `/api/exercises/best-sets` | none | `features/body/PersonalRecords.jsx` | Progress: personal records |
+| 27 | `GET` | `/api/exercises/best-sets?scope=current` or `?scope=all-time` | none | `features/body/PersonalRecords.jsx` | Progress: personal records |
 | 28 | `GET` | `/api/program/proposals?status=PROPOSED` | none | `screens/ProposalsScreen.jsx` | Plan changes |
 | 29 | `POST` | `/api/program/proposals/{id}/approve` and `/reject` | none | `screens/ProposalsScreen.jsx` | Plan changes |
-| 30 | `GET` | `/api/exercises/last-notes` | none | `features/workout/WorkoutLogger.jsx` | Active workout: "Last time" line |
+| 30 | `GET` | `/api/exercises/last-notes?scope=current` | none | `features/workout/WorkoutLogger.jsx` | Active workout: "Last time" line |
 | 31 | `GET` | `/api/exercises/pinned-notes` | none | `features/workout/WorkoutLogger.jsx` | Active workout: pinned note |
 | 32 | `PUT` | `/api/exercises/pinned-notes` | yes | `features/workout/pinnedNotes.js` | Pinned note sheet |
 | 33 | `DELETE` | `/api/exercises/pinned-notes?exerciseName=` | none | `features/workout/pinnedNotes.js` | Pinned note sheet |
 | 34 | `GET` | `/api/program` | none | `features/workout/updatePlan.js` | After saving: "Make it my plan" |
 | 35 | `PUT` | `/api/program/days/{dayOfWeek}` | yes | `features/workout/updatePlan.js` | After saving: "Make it my plan" |
+| 36 | `GET` | `/api/workouts?scope=all-time` | none | `features/workout/WorkoutLogger.jsx` | Active workout: exercise names to add or swap |
 
 ## Details
 
@@ -98,12 +99,16 @@ stands alone: if one fails, only its own sections show an error with Retry.
 - [ ] **5. `GET /api/program/today?date=2027-01-07`** returns one day: `id`, `dayOfWeek`, `sessionType`, `name`,
   `location`, `startTime`, `exercises`.
   - 404 means nothing is planned. It shows "Rest day", not an error. A `REST` day looks the same.
+  - The answer also has `done` (new, additive: `null` on a rest day; a lift day only counts a current-training workout).
+    The card doesn't read it; the old fields keep their names and meaning.
 - [ ] **6. `GET /api/check-ins/weekly?weekStart=2027-01-04`** uses `lifts`, `sets` and `climbing` from the report.
   - `weekStart` must be a Monday. The report calls every unfinished lift `missed`, also future ones, so the week strip
     compares the date with today. Two workouts linked to one day give two rows, so days are counted, not rows.
   - `planStartDate` (new, additive) is the first day of the plan (default `2027-01-11`). Lift days before it are not in
     `lifts`, and `sets` only counts from it, so a week before it shows no lift rings and "0 of 0 · 0 of 0 sets". Only
-    workouts saved in the app (`source` `APP`) on or after it make a lift done. No screen reads `planStartDate` yet.
+    workouts saved in the app (`source` `APP`) on or after it make a lift done. "This week" reads it: before that day,
+    Lifts shows "Plan starts Mon, Jan 11" instead of "0 of 0"; from that day on it shows "x of y" as before.
+  - `otherWorkouts` (new, additive) lists the week's workouts that count for no plan day. No screen reads it yet.
   - On Sunday, `checkIn` says whether the check-in row is done.
   - All of Today's calls run again after a workout or climbing session is saved. A lift counts as done when a workout was saved with
     its `programDayId`.
@@ -152,7 +157,9 @@ Response: a list, newest first, of `id`, `workoutDate`, `programDayId`, `notes`,
 - Times, `programDayId` and `repsLeft` are `null` when they were left out. `plannedExerciseId` becomes `null` when the plan
   is edited later; `plannedExerciseName` stays.
 
-- [ ] **13. `GET /api/workouts`** shows the history. `[]` shows the empty message.
+- [ ] **13. `GET /api/workouts`** shows the history: every workout, because no `scope` means all-time. `[]` shows the
+  empty message. A workout with `source` `IMPORT` says "Imported" in its row and in its details sheet, and can be
+  deleted like any other.
   - An exercise whose name differs from `plannedExerciseName` is a swap. Duration is `finishedAt` minus `startedAt`.
   - A workout without `exercises` is grouped from its `sets` (`exercisesOf` in `workoutLogic.js`).
 - [ ] **14. `POST /api/workouts`** from the manual form
@@ -187,10 +194,12 @@ Response: a list, newest first, of `id`, `workoutDate`, `programDayId`, `notes`,
 Everything you log is kept in `localStorage` (key `ft_workout_draft`, version 2) until call 19 succeeds. A version 1 draft
 is upgraded when it's loaded. If calls 16 to 18, 30 or 31 fail, logging still works.
 
-- [ ] **16. `GET /api/workouts`** gives the "Previous" column, the grey suggestions, the exercise names, "Recent" in the
-  Replace sheet and the PR check.
-- [ ] **17. `GET /api/exercises/best-sets`** is for the PR check. It returns the heaviest set, which isn't always the best
-  estimated 1RM, so the PR check also uses call 16.
+- [ ] **16. `GET /api/workouts?scope=current`** gives the "Previous" column, the grey suggestions, the set count of an
+  added exercise, "Recent" in the Replace sheet and the PR check. Only current training (logged in the app on or after
+  the plan start date), so imported history and earlier workouts never appear there.
+- [ ] **17. `GET /api/exercises/best-sets?scope=current`** is for the PR check (badges, the Finish sheet's PR count and the
+  summary's PRs). It returns the heaviest set, which isn't always the best estimated 1RM, so the PR check also uses
+  call 16. With no current training there is nothing to beat, so no PRs.
 - [ ] **18. `GET /api/program`** adds the planned names and alternatives to the search, fills "Your alternatives", and gives
   the current `plannedExerciseId` of each slot (by id, then by name).
 - [ ] **19. `POST /api/workouts`**
@@ -231,8 +240,8 @@ is upgraded when it's loaded. If calls 16 to 18, 30 or 31 fail, logging still wo
   - 400 with `exercises[n].plannedExerciseId` means the day was edited during the workout, which gives its exercises new
     ids. Call 18 runs again and Retry looks them up by name.
   - Any other failure, or no answer within 30 seconds, keeps the draft and shows an error with Retry.
-- [ ] **30. `GET /api/exercises/last-notes`** gives `exerciseName`, `workoutDate`, `note` (or `null`) and `tags`: the newest
-  noted session per exercise. If it fails, the line is just missing.
+- [ ] **30. `GET /api/exercises/last-notes?scope=current`** gives `exerciseName`, `workoutDate`, `note` (or `null`) and
+  `tags`: the newest noted current-training session per exercise. If it fails, the line is just missing.
 - [ ] **31. `GET /api/exercises/pinned-notes`** gives `exerciseName`, `note` and `updatedAt`. If it fails, the line is
   missing and the pinned note sheet shows the error, because saving without seeing the old note could wipe it.
 - [ ] **32. `PUT /api/exercises/pinned-notes`**
@@ -296,6 +305,8 @@ Response: a list, newest first, of `id`, `sessionDate`, `gym`, `durationMinutes`
 
 - [ ] **24 and 25. `GET /api/check-ins/weekly?weekStart=2027-01-04`** uses only `checkIn`, which is `null` when that week
   has none. `weightChange` comes from the backend and is never calculated here.
+  - Call 24 also hands `planStartDate` to Personal records, for the "Since Jan 11" label and the empty message. Until it
+    loads, or if it fails, they say "Since plan start" instead. The date is never written in the frontend.
 - [ ] **26. `PUT /api/check-ins/2027-01-04`**
 
   ```json
@@ -304,8 +315,15 @@ Response: a list, newest first, of `id`, `sessionDate`, `gym`, `durationMinutes`
 
   - It replaces the whole check-in, so all three fields are always sent, and saving is off until call 25 has loaded.
   - 200 and 201 run call 25 again. 400 shows the field errors under the form.
-- [ ] **27. `GET /api/exercises/best-sets`** gives `exerciseName`, `weightLbs`, `reps` and `workoutDate`. Names that differ
-  only in case or spaces are merged. The est. 1RM is worked out from that one set.
+- [ ] **27. `GET /api/exercises/best-sets?scope=`** gives `exerciseName`, `weightLbs`, `reps`, `workoutDate` and `source`.
+  Names that differ only in case or spaces are merged. The est. 1RM is worked out from that one set.
+  - A segmented control picks the scope: "Since Jan 11" (`current`, the default) or "All-time incl. imported"
+    (`all-time`). Switching loads the other scope.
+  - In the all-time view, a record whose `source` is `IMPORT` says "Imported".
+  - An empty "Since" view shows "No records since Jan 11 yet.", not an error.
+- [ ] **36. `GET /api/workouts?scope=all-time`** gives only the list of exercise names to add or swap, so names from
+  imported and pre-start workouts can still be picked. The names come from each workout's `sets`, newest workout
+  first, exactly as before. If it fails, the names come from the plan only.
 
 ### Plan changes
 

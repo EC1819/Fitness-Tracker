@@ -58,6 +58,12 @@ export function findPlanned(day, { plannedExerciseId, plannedExerciseName }) {
 
 // ---------- history ----------
 
+// True for a workout, or a best set, that came from imported history (the
+// training log from before the app) instead of being logged in the app.
+export function isImported(item) {
+    return item.source === "IMPORT";
+}
+
 // A saved workout's exercises in order, each with its own sets. A workout that
 // only has the flat list of sets is grouped by name.
 export function exercisesOf(workout) {

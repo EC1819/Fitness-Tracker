@@ -7,7 +7,7 @@ import Sheet from "../../ui/Sheet.jsx";
 import { joinParts, plural } from "../plan/planFormat";
 import { reasonText, tagsText } from "./exerciseTags";
 import { deleteWorkout } from "./saveWorkout";
-import { durationSeconds, exercisesOf, formatDuration, isSwapped, setText } from "./workoutLogic";
+import { durationSeconds, exercisesOf, formatDuration, isImported, isSwapped, setText } from "./workoutLogic";
 import "./WorkoutDetail.css";
 
 // "60 × 12, 60 × 10 lb", or just "Bodyweight × 12"
@@ -60,6 +60,7 @@ export default function WorkoutDetail({ workout, title, open, onClose, onDeleted
                 size="full"
                 title={title}
                 subtitle={joinParts(
+                    isImported(workout) && "Imported",
                     formatDuration(durationSeconds(workout.startedAt, workout.finishedAt)),
                     plural(workout.sets.length, "set")
                 )}

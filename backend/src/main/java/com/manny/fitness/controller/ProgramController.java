@@ -3,7 +3,9 @@ package com.manny.fitness.controller;
 import com.manny.fitness.dto.PlanChangeResponse;
 import com.manny.fitness.dto.ProgramDayRequest;
 import com.manny.fitness.dto.ProgramDayResponse;
+import com.manny.fitness.dto.ProgramTodayResponse;
 import com.manny.fitness.service.ProgramService;
+import com.manny.fitness.service.TrainingHistoryService;
 import jakarta.validation.Valid;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpStatus;
@@ -18,9 +20,11 @@ import java.util.List;
 public class ProgramController {
 
     private final ProgramService service;
+    private final TrainingHistoryService history;
 
-    public ProgramController(ProgramService service) {
+    public ProgramController(ProgramService service, TrainingHistoryService history) {
         this.service = service;
+        this.history = history;
     }
 
     @GetMapping
@@ -28,11 +32,12 @@ public class ProgramController {
         return service.getProgram().stream().map(ProgramDayResponse::from).toList();
     }
 
+    // The planned day for that date's weekday, and whether it's done on that date. 404 when nothing is planned.
     @GetMapping("/today")
-    public ResponseEntity<ProgramDayResponse> getToday(
+    public ResponseEntity<ProgramTodayResponse> getToday(
             @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date) {
         return service.getDayFor(date)
-                .map(day -> ResponseEntity.ok(ProgramDayResponse.from(day)))
+                .map(day -> ResponseEntity.ok(ProgramTodayResponse.from(day, history.isDone(date, day))))
                 .orElse(ResponseEntity.notFound().build());
     }
 

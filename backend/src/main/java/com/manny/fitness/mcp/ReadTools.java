@@ -10,9 +10,12 @@ import com.manny.fitness.model.PlanChange;
 import com.manny.fitness.model.PlannedExercise;
 import com.manny.fitness.model.ProgramDay;
 import com.manny.fitness.service.ClimbSessionService;
+import com.manny.fitness.service.CurrentTraining;
 import com.manny.fitness.service.ExerciseNames;
 import com.manny.fitness.service.ExerciseNoteService;
+import com.manny.fitness.service.HistoryScope;
 import com.manny.fitness.service.ProgramService;
+import com.manny.fitness.service.TrainingHistoryService;
 import com.manny.fitness.service.WeeklySummaryService;
 import com.manny.fitness.service.WorkoutService;
 import io.modelcontextprotocol.spec.McpSchema.CallToolResult;
@@ -42,26 +45,36 @@ public class ReadTools {
     private final ClimbSessionService climbSessionService;
     private final ExerciseNoteService noteService;
     private final WeeklySummaryService summaryService;
+    private final TrainingHistoryService history;
+    private final CurrentTraining currentTraining;
     private final ToolResults results;
     private final JsonMapper jsonMapper;
     private final Clock clock;
 
     public ReadTools(ProgramService programService, WorkoutService workoutService,
                      ClimbSessionService climbSessionService, ExerciseNoteService noteService,
-                     WeeklySummaryService summaryService, ToolResults results, JsonMapper jsonMapper, Clock clock) {
+                     WeeklySummaryService summaryService, TrainingHistoryService history,
+                     CurrentTraining currentTraining, ToolResults results, JsonMapper jsonMapper, Clock clock) {
         this.programService = programService;
         this.workoutService = workoutService;
         this.climbSessionService = climbSessionService;
         this.noteService = noteService;
         this.summaryService = summaryService;
+        this.history = history;
+        this.currentTraining = currentTraining;
         this.results = results;
         this.jsonMapper = jsonMapper;
         this.clock = clock;
     }
 
     @McpTool(name = "get_today",
-            description = "Today's planned session: type, name, place, time and whether it's done. Each exercise has its "
-                    + "target, alternatives, pinned note, and the note and tags from the last time it had any.",
+            description = "Today's planned session: type, name, place, time and whether it's done. done only counts "
+                    + "current training: a lift day is done when a workout logged in the app on or after "
+                    + "planStartDate is linked to it; imported history and earlier workouts never make it done. "
+                    + "planStartDate is the first day of the plan, when counting starts. Each exercise has its target, "
+                    + "alternatives, pinned note, and lastTime: the note and tags from the last current-training "
+                    + "session (in the app, on or after planStartDate) that had any. For older history, imported "
+                    + "workouts included, use get_recent_logs.",
             annotations = @McpTool.McpAnnotations(title = "Today's plan", readOnlyHint = true, destructiveHint = false,
                     idempotentHint = true, openWorldHint = false))
     public CallToolResult getToday() {
@@ -70,7 +83,8 @@ public class ReadTools {
             return programService.getDayFor(today)
                     .map(day -> todayView(today, day))
                     .orElseGet(() -> new TodayView(today, ToolInputs.weekday(today.getDayOfWeek().getValue()),
-                            "Nothing is planned for this weekday.", null, null, null, null, null, List.of()));
+                            "Nothing is planned for this weekday.", null, null, null, null, null, List.of(),
+                            currentTraining.planStart()));
         });
     }
 
@@ -78,7 +92,12 @@ public class ReadTools {
             description = "Weekly report, Monday to Sunday: each planned lift day (done, missed or upcoming), planned and "
                     + "done sets, climbing totals and the weekly check-in. Lifting only counts from planStartDate on: "
                     + "earlier lift days are not listed, and imported history never counts. hardestSend is a grade "
-                    + "number: -1 is VB, 0 is V0. checkIn is null when there is none.",
+                    + "number: -1 is VB, 0 is V0. checkIn is null when there is none. otherWorkouts lists the week's "
+                    + "workouts that make no plan day done: those not linked to a plan day, and linked ones that are "
+                    + "imported or from before planStartDate. Each has id, date, source, exerciseCount, setCount and "
+                    + "countsTowardSets: true means it is current training (logged in the app on or after "
+                    + "planStartDate) and its sets are already in the done sets; false means imported or earlier "
+                    + "history that counts nowhere. otherWorkouts never changes done, missed, upcoming or the sets.",
             annotations = @McpTool.McpAnnotations(title = "Weekly report", readOnlyHint = true,
                     destructiveHint = false, idempotentHint = true, openWorldHint = false))
     public CallToolResult getWeek(
@@ -95,8 +114,11 @@ public class ReadTools {
     @McpTool(name = "get_recent_logs",
             description = "What was really logged, newest first. Workouts have their exercises with sets (weight × reps, "
                     + "reps left), swaps (planned → performed), skips, reasons, notes and tags. Climbing sessions have "
-                    + "every climb. Ignore a single EQUIPMENT_BUSY swap. Only if the same swap happens in about 3 of "
-                    + "the last 4 sessions may you propose making it the plan.",
+                    + "every climb. Each workout has a source: APP was logged in the app; IMPORT is older history "
+                    + "from the training log, from before the app, and never counts toward adherence. App workouts "
+                    + "dated before planStartDate (see get_week) don't count either. Ignore a single EQUIPMENT_BUSY "
+                    + "swap. Only if the same swap happens in about 3 of the last 4 sessions may you propose making "
+                    + "it the plan.",
             annotations = @McpTool.McpAnnotations(title = "Recent logs", readOnlyHint = true, destructiveHint = false,
                     idempotentHint = true, openWorldHint = false))
     public CallToolResult getRecentLogs(
@@ -134,7 +156,9 @@ public class ReadTools {
 
     private TodayView todayView(LocalDate today, ProgramDay day) {
         Map<String, PinnedNoteResponse> pinned = byExercise(noteService.pinnedNotes(), PinnedNoteResponse::exerciseName);
-        Map<String, LastNoteRow> last = byExercise(noteService.lastNotes(), LastNoteRow::exerciseName);
+        // The same scope as the workout logger's "Last time" line: only current training.
+        Map<String, LastNoteRow> last = byExercise(noteService.lastNotes(HistoryScope.CURRENT),
+                LastNoteRow::exerciseName);
         List<TodayView.Exercise> exercises = day.getExercises().stream()
                 .map(exercise -> {
                     String key = ExerciseNames.key(exercise.getExerciseName());
@@ -143,7 +167,7 @@ public class ReadTools {
                 .toList();
         return new TodayView(today, ToolInputs.weekday(day.getDayOfWeek()), null, day.getSessionType(), day.getName(),
                 day.getLocation(), day.getStartTime() == null ? null : day.getStartTime().toString(),
-                isDone(today, day), exercises);
+                history.isDone(today, day), exercises, currentTraining.planStart());
     }
 
     private static TodayView.Exercise todayExercise(PlannedExercise exercise, PinnedNoteResponse pinned,
@@ -157,17 +181,6 @@ public class ReadTools {
                 last == null ? null : new TodayView.LastTime(last.workoutDate(), last.note(), last.tags()));
     }
 
-    // The same rule as the weekly report: a lift day is done when a workout is linked to it.
-    private Boolean isDone(LocalDate today, ProgramDay day) {
-        return switch (day.getSessionType()) {
-            case LIFT -> workoutService.findInRange(today, today).stream()
-                    .anyMatch(workout -> workout.getProgramDay() != null
-                            && workout.getProgramDay().getId().equals(day.getId()));
-            case CLIMB -> !climbSessionService.findInRange(today, today).isEmpty();
-            case REST -> null;
-        };
-    }
-
     // The report says "missed" for every lift without a workout, even one that is still to come. Days before the plan
     // start date are not in the report at all, so they are never relabelled.
     private static WeeklySummaryResponse withUpcoming(WeeklySummaryResponse report, LocalDate today) {
@@ -177,7 +190,7 @@ public class ReadTools {
                         : lift)
                 .toList();
         return new WeeklySummaryResponse(report.weekStart(), report.weekEnd(), lifts, report.sets(),
-                report.climbing(), report.checkIn(), report.planStartDate());
+                report.climbing(), report.checkIn(), report.planStartDate(), report.otherWorkouts());
     }
 
     private ProgramView.PendingProposal pendingProposal(PlanChange proposal) {

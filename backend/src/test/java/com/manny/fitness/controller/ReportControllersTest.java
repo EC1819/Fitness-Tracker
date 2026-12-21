@@ -4,8 +4,10 @@ import com.manny.fitness.dto.BestSetRow;
 import com.manny.fitness.dto.ClimbProgressRow;
 import com.manny.fitness.dto.PyramidRow;
 import com.manny.fitness.exception.GlobalExceptionHandler;
+import com.manny.fitness.model.WorkoutSource;
 import com.manny.fitness.service.ClimbReportService;
 import com.manny.fitness.service.ExerciseReportService;
+import com.manny.fitness.service.HistoryScope;
 import org.junit.jupiter.api.Test;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
@@ -15,6 +17,9 @@ import java.time.LocalDate;
 import java.util.List;
 
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -75,9 +80,11 @@ class ReportControllersTest {
 
     @Test
     void bestSetsReturnsOneRowPerExercise() throws Exception {
-        when(exerciseReports.bestSets()).thenReturn(List.of(
-                new BestSetRow("Bench press", new BigDecimal("185.50"), 5, LocalDate.of(2001, 3, 4)),
-                new BestSetRow("Squat", new BigDecimal("225.00"), 3, LocalDate.of(2001, 3, 2))));
+        when(exerciseReports.bestSets(HistoryScope.ALL_TIME)).thenReturn(List.of(
+                new BestSetRow("Bench press", new BigDecimal("185.50"), 5, LocalDate.of(2001, 3, 4),
+                        WorkoutSource.APP),
+                new BestSetRow("Squat", new BigDecimal("225.00"), 3, LocalDate.of(2001, 3, 2),
+                        WorkoutSource.IMPORT)));
 
         mockMvc.perform(get("/api/exercises/best-sets"))
                 .andExpect(status().isOk())
@@ -86,6 +93,29 @@ class ReportControllersTest {
                 .andExpect(jsonPath("$[0].weightLbs").value(185.5))
                 .andExpect(jsonPath("$[0].reps").value(5))
                 .andExpect(jsonPath("$[0].workoutDate").value("2001-03-04"))
-                .andExpect(jsonPath("$[1].exerciseName").value("Squat"));
+                .andExpect(jsonPath("$[0].source").value("APP"))
+                .andExpect(jsonPath("$[1].exerciseName").value("Squat"))
+                .andExpect(jsonPath("$[1].source").value("IMPORT"));
+    }
+
+    // The SQL of each scope is tested in ScopeApiTest. Here: which scope each query parameter asks the service for.
+    @Test
+    void bestSetsPassesTheScopeAndNoScopeIsAllTime() throws Exception {
+        mockMvc.perform(get("/api/exercises/best-sets").param("scope", "current")).andExpect(status().isOk());
+        verify(exerciseReports).bestSets(HistoryScope.CURRENT);
+
+        mockMvc.perform(get("/api/exercises/best-sets").param("scope", "all-time")).andExpect(status().isOk());
+        mockMvc.perform(get("/api/exercises/best-sets")).andExpect(status().isOk());
+        verify(exerciseReports, times(2)).bestSets(HistoryScope.ALL_TIME);
+    }
+
+    @Test
+    void anUnknownScopeIs400InTheUsualShape() throws Exception {
+        for (String scope : List.of("everything", "Current", "")) {
+            mockMvc.perform(get("/api/exercises/best-sets").param("scope", scope))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.scope").value("must be current or all-time"));
+        }
+        verifyNoInteractions(exerciseReports);
     }
 }

@@ -2,6 +2,8 @@ package com.manny.fitness.controller;
 
 import com.manny.fitness.dto.WorkoutRequest;
 import com.manny.fitness.dto.WorkoutResponse;
+import com.manny.fitness.service.HistoryScope;
+import com.manny.fitness.service.TrainingHistoryService;
 import com.manny.fitness.service.WorkoutService;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
@@ -15,9 +17,11 @@ import java.util.List;
 public class WorkoutController {
 
     private final WorkoutService service;
+    private final TrainingHistoryService history;
 
-    public WorkoutController(WorkoutService service) {
+    public WorkoutController(WorkoutService service, TrainingHistoryService history) {
         this.service = service;
+        this.history = history;
     }
 
     // 201 for a new workout, 200 when this clientId was already saved. Both return the saved workout.
@@ -28,9 +32,10 @@ public class WorkoutController {
         return ResponseEntity.status(status).body(WorkoutResponse.from(saved.workout()));
     }
 
+    // ?scope=current|all-time. No scope is all-time (every workout, as before); anything else is a 400.
     @GetMapping
-    public List<WorkoutResponse> getAllWorkouts() {
-        return service.getAllWorkouts().stream().map(WorkoutResponse::from).toList();
+    public List<WorkoutResponse> getAllWorkouts(@RequestParam(required = false) String scope) {
+        return history.workouts(HistoryScope.parse(scope)).stream().map(WorkoutResponse::from).toList();
     }
 
     @GetMapping("/{id}")

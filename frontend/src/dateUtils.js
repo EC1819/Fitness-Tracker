@@ -39,6 +39,11 @@ export function formatShortDate(isoDateString) {
     });
 }
 
+// "Jan 11", never with the year: for labels like "Since Jan 11".
+export function formatMonthDay(isoDateString) {
+    return parseIsoDate(isoDateString).toLocaleDateString(undefined, { month: "short", day: "numeric" });
+}
+
 // "Thursday, January 7"
 export function formatLongDate(isoDateString) {
     return parseIsoDate(isoDateString).toLocaleDateString(undefined, {

@@ -61,7 +61,7 @@ export default function TodayScreen({
                     onResumeWorkout={onResumeWorkout}
                     onLogClimb={onLogClimb}
                 />
-                <ThisWeekList weekly={weekly} />
+                <ThisWeekList weekly={weekly} today={today} />
                 <ClaudeRow proposals={proposals} onOpen={onOpenProposals} />
                 <ComingUpList
                     today={today}

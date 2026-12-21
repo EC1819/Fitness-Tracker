@@ -48,11 +48,18 @@ function byName(rows) {
 // The workout in progress. It owns no workout data itself: everything you log
 // is in the draft, which the phone keeps.
 export default function WorkoutLogger({ open, draft, isStored, update, onHide, onSaved, onDiscard }) {
-    const workouts = useApi(`/api/workouts`);
-    const bestSets = useApi(`/api/exercises/best-sets`);
+    // Previous, set suggestions, Recent, Last time and PRs only look at current
+    // training (logged in the app from the plan start date on), so imported
+    // history and earlier workouts never show up there. Before the first real
+    // workout there is nothing: no PRs, and suggestions use the plan's weight.
+    const workouts = useApi(`/api/workouts?scope=current`);
+    const bestSets = useApi(`/api/exercises/best-sets?scope=current`);
+    const lastNotes = useApi(`/api/exercises/last-notes?scope=current`);
+    // Only for the list of names to add or swap: every name you've ever
+    // logged, imported ones included. If it fails, the plan's names remain.
+    const allWorkouts = useApi(`/api/workouts?scope=all-time`);
     const program = useApi(`/api/program`);
     const pinnedNotes = useApi(`/api/exercises/pinned-notes`);
-    const lastNotes = useApi(`/api/exercises/last-notes`);
 
     // "finish" | "discard" | "add" | null
     const [openSheet, setOpenSheet] = useState(null);
@@ -67,7 +74,7 @@ export default function WorkoutLogger({ open, draft, isStored, update, onHide, o
 
     const history = workouts.data ?? [];
     const day = program.data?.find(({ id }) => id === draft.programDayId) ?? null;
-    const names = knownExerciseNames(program.data ?? [], history);
+    const names = knownExerciseNames(program.data ?? [], allWorkouts.data ?? []);
     const pinnedByName = byName(pinnedNotes.data);
     const lastNoteByName = byName(lastNotes.data);
 

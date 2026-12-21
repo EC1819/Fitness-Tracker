@@ -2,6 +2,8 @@ package com.manny.fitness.repository;
 
 import com.manny.fitness.dto.LastNoteRow;
 import com.manny.fitness.dto.PinnedNoteResponse;
+import com.manny.fitness.service.CurrentTraining;
+import com.manny.fitness.service.HistoryScope;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 
@@ -19,15 +21,17 @@ public class ExerciseNoteRepository {
     // then the workout saved last, then the last position in it. The key ignores case and extra spaces.
     // WHERE drops rows with nothing to show before that choice, so a newer empty row can't hide an older note.
     // '\S' is any character that isn't a space (the backslash is doubled because this is a Java string).
+    // The scope is in the WHERE too: with CURRENT, a note from an imported or pre-start workout is never the last one.
     private static final String LAST_NOTES_SQL = """
             SELECT DISTINCT ON (lower(btrim(regexp_replace(we.exercise_name, '\\s+', ' ', 'g'))))
                    we.exercise_name, w.workout_date, we.note, we.tags
             FROM workout_exercises we
             JOIN workouts w ON w.id = we.workout_id
-            WHERE we.note ~ '\\S' OR we.tags <> '{}'
+            WHERE (we.note ~ '\\S' OR we.tags <> '{}')
+              AND %s
             ORDER BY lower(btrim(regexp_replace(we.exercise_name, '\\s+', ' ', 'g'))),
                      w.workout_date DESC, w.id DESC, we.position DESC
-            """;
+            """.formatted(CurrentTraining.SQL_IN_SCOPE);
 
     // ON CONFLICT: if the key is already there, update that row instead of inserting. EXCLUDED is the row that could
     // not be inserted. It's one statement, so two requests at once can't both insert.
@@ -40,13 +44,15 @@ public class ExerciseNoteRepository {
             """;
 
     private final JdbcClient jdbc;
+    private final CurrentTraining currentTraining;
 
-    public ExerciseNoteRepository(JdbcClient jdbc) {
+    public ExerciseNoteRepository(JdbcClient jdbc, CurrentTraining currentTraining) {
         this.jdbc = jdbc;
+        this.currentTraining = currentTraining;
     }
 
-    public List<LastNoteRow> findLastNotes() {
-        return jdbc.sql(LAST_NOTES_SQL)
+    public List<LastNoteRow> findLastNotes(HistoryScope scope) {
+        return currentTraining.bind(jdbc.sql(LAST_NOTES_SQL), scope)
                 .query((rs, rowNum) -> new LastNoteRow(
                         rs.getString("exercise_name"),
                         rs.getObject("workout_date", LocalDate.class),

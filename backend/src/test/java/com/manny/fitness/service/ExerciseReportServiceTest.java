@@ -1,6 +1,7 @@
 package com.manny.fitness.service;
 
 import com.manny.fitness.dto.BestSetRow;
+import com.manny.fitness.model.WorkoutSource;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -16,6 +17,7 @@ import java.util.List;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 // Runs the best-set query (Query E) against a real PostgreSQL in its own schema, like WeeklySummaryServiceTest.
+// Every workout here is an APP workout from 2001, so only the all-time scope sees them; the scopes are in ScopeApiTest.
 // Weights are compared with BigDecimal.equals on purpose: the column is NUMERIC(6,2), so values read back with
 // two decimals ("100.00"), and the test expects exactly that.
 @SpringBootTest(properties = {
@@ -52,7 +54,7 @@ class ExerciseReportServiceTest {
     void noLoggedSetsGivesAnEmptyList() {
         workout(D1); // a workout with no sets adds nothing
 
-        assertEquals(List.of(), service.bestSets());
+        assertEquals(List.of(), service.bestSets(HistoryScope.ALL_TIME));
     }
 
     @Test
@@ -62,7 +64,7 @@ class ExerciseReportServiceTest {
         long light = workout(D3);
         set(light, "Squat", 1, 185, 12);   // more reps and later, but lighter
 
-        assertEquals(List.of(best("Squat", "225.00", 3, D1)), service.bestSets());
+        assertEquals(List.of(best("Squat", "225.00", 3, D1)), service.bestSets(HistoryScope.ALL_TIME));
     }
 
     @Test
@@ -72,7 +74,7 @@ class ExerciseReportServiceTest {
         set(workout, "Press", 1, 95, 5);
         set(workout, "Press", 2, 100, 5);
 
-        assertEquals(List.of(best("Press", "100.00", 5, D1)), service.bestSets());
+        assertEquals(List.of(best("Press", "100.00", 5, D1)), service.bestSets(HistoryScope.ALL_TIME));
     }
 
     @Test
@@ -84,7 +86,7 @@ class ExerciseReportServiceTest {
         long third = workout(D3);
         set(third, "Bench", 1, 135, 6);
 
-        assertEquals(List.of(best("Bench", "135.00", 8, D2)), service.bestSets());
+        assertEquals(List.of(best("Bench", "135.00", 8, D2)), service.bestSets(HistoryScope.ALL_TIME));
     }
 
     @Test
@@ -93,7 +95,7 @@ class ExerciseReportServiceTest {
         set(workout(D3), "Row", 1, 100, 10);
         set(workout(D2), "Row", 1, 100, 10);
 
-        assertEquals(List.of(best("Row", "100.00", 10, D3)), service.bestSets());
+        assertEquals(List.of(best("Row", "100.00", 10, D3)), service.bestSets(HistoryScope.ALL_TIME));
     }
 
     @Test
@@ -105,7 +107,7 @@ class ExerciseReportServiceTest {
         set(workout, "Deadlift", 2, 315, 3);
         set(workout(D1), "Deadlift", 1, 315, 3);
 
-        assertEquals(List.of(best("Deadlift", "315.00", 3, D1)), service.bestSets());
+        assertEquals(List.of(best("Deadlift", "315.00", 3, D1)), service.bestSets(HistoryScope.ALL_TIME));
     }
 
     @Test
@@ -145,7 +147,7 @@ class ExerciseReportServiceTest {
         assertEquals(List.of(
                 best("Bench", "165.00", 3, D2),
                 best("Deadlift", "315.00", 3, D1),
-                best("Squat", "225.00", 5, D1)), service.bestSets());
+                best("Squat", "225.00", 5, D1)), service.bestSets(HistoryScope.ALL_TIME));
     }
 
     @Test
@@ -153,7 +155,7 @@ class ExerciseReportServiceTest {
         set(workout(D1), "Curl", 1, new BigDecimal("32.50"), 10);
         set(workout(D2), "Curl", 1, new BigDecimal("32.25"), 12);
 
-        assertEquals(List.of(best("Curl", "32.50", 10, D1)), service.bestSets());
+        assertEquals(List.of(best("Curl", "32.50", 10, D1)), service.bestSets(HistoryScope.ALL_TIME));
     }
 
     // ---------- helpers: plain inserts so each test shows exactly the data it uses ----------
@@ -163,7 +165,7 @@ class ExerciseReportServiceTest {
     }
 
     private static BestSetRow best(String exercise, String weight, int reps, LocalDate date) {
-        return new BestSetRow(exercise, new BigDecimal(weight), reps, date);
+        return new BestSetRow(exercise, new BigDecimal(weight), reps, date, WorkoutSource.APP);
     }
 
     private long workout(LocalDate date) {

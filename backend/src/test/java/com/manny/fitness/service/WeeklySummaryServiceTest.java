@@ -110,7 +110,7 @@ class WeeklySummaryServiceTest {
 
         WeeklySummaryResponse overridden = service.getSummary(WEEK);
         WeeklySummaryResponse withDefault = new WeeklySummaryService(jdbcClient,
-                new PlanProperties(LocalDate.of(2027, 1, 11))).getSummary(WEEK);
+                new CurrentTraining(new PlanProperties(LocalDate.of(2027, 1, 11)))).getSummary(WEEK);
 
         assertEquals(LocalDate.of(2026, 1, 5), overridden.planStartDate());
         assertEquals(List.of(new LiftDay(1, "Lift 1", WEEK, WEEK, "done")), overridden.lifts());

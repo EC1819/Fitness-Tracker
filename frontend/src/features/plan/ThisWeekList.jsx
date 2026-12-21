@@ -4,22 +4,14 @@ import ListRow from "../../ui/ListRow.jsx";
 import SectionHeader from "../../ui/SectionHeader.jsx";
 import Skeleton from "../../ui/Skeleton.jsx";
 import { plural } from "./planFormat";
+import { liftsValue } from "./weekSummary";
 
-// Counts days, not rows: a day with two linked workouts is listed twice.
-function countDays(lifts) {
-    return new Set(lifts.map((lift) => lift.dayOfWeek)).size;
-}
-
-function WeekRows({ summary }) {
-    const { lifts, sets, climbing } = summary;
-    const done = countDays(lifts.filter((lift) => lift.status === "done"));
+function WeekRows({ summary, today }) {
+    const { climbing } = summary;
 
     return (
         <>
-            <ListRow
-                title="Lifts"
-                value={`${done} of ${countDays(lifts)} · ${sets.doneSets} of ${plural(sets.plannedSets, "set")}`}
-            />
+            <ListRow title="Lifts" value={liftsValue(summary, today)} />
             <ListRow
                 title="Climbing"
                 value={`${plural(climbing.sessions, "session")} · ${plural(climbing.sends, "send")}`}
@@ -28,7 +20,8 @@ function WeekRows({ summary }) {
     );
 }
 
-export default function ThisWeekList({ weekly }) {
+// today: "YYYY-MM-DD". Before the plan start date, Lifts says when it starts.
+export default function ThisWeekList({ weekly, today }) {
     return (
         <div>
             <SectionHeader>This week</SectionHeader>
@@ -37,7 +30,7 @@ export default function ThisWeekList({ weekly }) {
                 {weekly.status === "error" && (
                     <InlineError message={weekly.errorMsg} onRetry={weekly.reload} />
                 )}
-                {weekly.status === "ready" && <WeekRows summary={weekly.data} />}
+                {weekly.status === "ready" && <WeekRows summary={weekly.data} today={today} />}
             </ListGroup>
         </div>
     );

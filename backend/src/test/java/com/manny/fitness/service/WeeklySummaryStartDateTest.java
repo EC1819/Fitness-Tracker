@@ -5,9 +5,11 @@ import com.manny.fitness.dto.WeeklySummaryResponse;
 import com.manny.fitness.dto.WeeklySummaryResponse.CheckIn;
 import com.manny.fitness.dto.WeeklySummaryResponse.Climbing;
 import com.manny.fitness.dto.WeeklySummaryResponse.LiftDay;
+import com.manny.fitness.dto.WeeklySummaryResponse.OtherWorkout;
 import com.manny.fitness.dto.WeeklySummaryResponse.Sets;
 import com.manny.fitness.mcp.ReadTools;
 import com.manny.fitness.mcp.ToolResults;
+import com.manny.fitness.model.WorkoutSource;
 import io.modelcontextprotocol.spec.McpSchema.CallToolResult;
 import io.modelcontextprotocol.spec.McpSchema.TextContent;
 import org.junit.jupiter.api.AfterAll;
@@ -80,6 +82,9 @@ class WeeklySummaryStartDateTest {
     private long wednesday;
     private long friday;
 
+    // The rule of the service startingOn built last. readTools gives get_week the same one.
+    private CurrentTraining currentTraining;
+
     @BeforeEach
     void startWithThePlan() {
         jdbc.execute("TRUNCATE " + t("program_days") + ", " + t("workouts") + ", " + t("climb_sessions") + ", "
@@ -101,7 +106,8 @@ class WeeklySummaryStartDateTest {
     }
 
     private WeeklySummaryService startingOn(LocalDate planStart) {
-        return new WeeklySummaryService(jdbcClient, new PlanProperties(planStart));
+        currentTraining = new CurrentTraining(new PlanProperties(planStart));
+        return new WeeklySummaryService(jdbcClient, currentTraining);
     }
 
     // ---------- the report ----------
@@ -215,6 +221,112 @@ class WeeklySummaryStartDateTest {
         }
     }
 
+    // ---------- otherWorkouts ----------
+
+    // The plan starts on Wednesday 2027-01-13, so this one week holds every kind of workout:
+    //   Mon  APP, linked to Lift A, before the start      -> listed, countsTowardSets false
+    //   Tue  APP, not linked, before the start            -> listed, false
+    //   Wed  APP, linked to Lift B, current training      -> NOT listed: it makes Lift B done
+    //   Thu  APP, not linked, current training            -> listed, true (its sets are in doneSets)
+    //   Fri  IMPORT, linked to Lift C                      -> listed, false; Lift C stays missed
+    //   Sat  IMPORT, not linked                            -> listed, false
+    // plus workouts in the weeks before and after, which are never listed.
+    @Test
+    void otherWorkoutsListsExactlyTheWorkoutsThatMakeNoPlanDayDone() {
+        LocalDate wednesdayStart = START.plusDays(2);
+        long preStartLinked = workout(START, monday);
+        sets(preStartLinked, 3);
+        long preStartExtra = workout(START.plusDays(1), null);
+        sets(preStartExtra, 2);
+        sets(workout(START.plusDays(2), wednesday), 4);
+        long currentExtra = workout(START.plusDays(3), null);
+        namedSets(currentExtra, "Curl", 2);
+        namedSets(currentExtra, "Dip", 1);
+        long importLinked = importedWorkout(START.plusDays(4), friday);
+        sets(importLinked, 5);
+        long importExtra = importedWorkout(START.plusDays(5), null);
+        sets(importExtra, 1);
+        sets(importedWorkout(BEFORE.plusDays(6), null), 2);
+        sets(workout(AFTER, null), 2);
+
+        WeeklySummaryService service = startingOn(wednesdayStart);
+        WeeklySummaryResponse report = service.getSummary(START);
+
+        assertEquals(List.of(
+                new OtherWorkout(preStartLinked, START, WorkoutSource.APP, 1, 3, false),
+                new OtherWorkout(preStartExtra, START.plusDays(1), WorkoutSource.APP, 1, 2, false),
+                new OtherWorkout(currentExtra, START.plusDays(3), WorkoutSource.APP, 2, 3, true),
+                new OtherWorkout(importLinked, START.plusDays(4), WorkoutSource.IMPORT, 1, 5, false),
+                new OtherWorkout(importExtra, START.plusDays(5), WorkoutSource.IMPORT, 1, 1, false)),
+                report.otherWorkouts());
+        assertEquals(List.of(
+                new LiftDay(3, "Lift B", wednesdayStart, wednesdayStart, "done"),
+                new LiftDay(5, "Lift C", START.plusDays(4), null, "missed")), report.lifts());
+        // Done sets: the linked current workout (4) plus only the listed rows with countsTowardSets true (3).
+        long countedExtraSets = report.otherWorkouts().stream()
+                .filter(OtherWorkout::countsTowardSets).mapToLong(OtherWorkout::setCount).sum();
+        assertEquals(3, countedExtraSets);
+        assertEquals(new Sets(7, 4 + countedExtraSets), report.sets());
+        assertGetWeekMatches(service, START);
+    }
+
+    // The same week with and without the imports and the pre-start workouts: lifts and sets are identical.
+    @Test
+    void importsAndPreStartWorkoutsChangeNoCount() {
+        LocalDate wednesdayStart = START.plusDays(2);
+        sets(workout(START.plusDays(2), wednesday), 4);
+        sets(workout(START.plusDays(3), null), 2);
+        WeeklySummaryService service = startingOn(wednesdayStart);
+        WeeklySummaryResponse clean = service.getSummary(START);
+
+        sets(workout(START, monday), 3);
+        sets(workout(START.plusDays(1), wednesday), 3);
+        sets(importedWorkout(START.plusDays(4), friday), 5);
+        sets(importedWorkout(START.plusDays(2), wednesday), 6);
+        sets(importedWorkout(START.plusDays(6), null), 1);
+        WeeklySummaryResponse withHistory = service.getSummary(START);
+
+        assertEquals(clean.lifts(), withHistory.lifts());
+        assertEquals(clean.sets(), withHistory.sets());
+        assertEquals(1, clean.otherWorkouts().size());
+        assertEquals(6, withHistory.otherWorkouts().size());
+        assertEquals(1, withHistory.otherWorkouts().stream().filter(OtherWorkout::countsTowardSets).count());
+    }
+
+    // A week entirely before the start: nothing counts, so every workout is listed, all with countsTowardSets false.
+    @Test
+    void beforeTheStartEveryWorkoutIsAnOtherWorkout() {
+        long linked = workout(BEFORE, monday);
+        sets(linked, 3);
+        long imported = importedWorkout(BEFORE.plusDays(2), null);
+        long empty = workout(BEFORE.plusDays(4), null); // no sets: 0 exercises, 0 sets
+
+        WeeklySummaryService service = startingOn(START);
+        WeeklySummaryResponse report = service.getSummary(BEFORE);
+
+        assertEquals(List.of(
+                new OtherWorkout(linked, BEFORE, WorkoutSource.APP, 1, 3, false),
+                new OtherWorkout(imported, BEFORE.plusDays(2), WorkoutSource.IMPORT, 0, 0, false),
+                new OtherWorkout(empty, BEFORE.plusDays(4), WorkoutSource.APP, 0, 0, false)),
+                report.otherWorkouts());
+        assertEquals(new Sets(0, 0), report.sets());
+        assertGetWeekMatches(service, BEFORE);
+    }
+
+    // The week that contains a Monday start date: from the start on, an app workout linked to its day is not listed.
+    @Test
+    void theStartWeekListsNothingWhenEveryWorkoutCounts() {
+        sets(workout(START, monday), 4);
+        sets(workout(START.plusDays(4), friday), 3);
+
+        WeeklySummaryService service = startingOn(START);
+        WeeklySummaryResponse report = service.getSummary(START);
+
+        assertEquals(List.of(), report.otherWorkouts());
+        assertEquals(new Sets(12, 7), report.sets());
+        assertGetWeekMatches(service, START);
+    }
+
     // ---------- get_week ----------
 
     // Today is Thursday 2027-01-14 and the plan started on Wednesday. Wednesday's lift is in the past, so it stays
@@ -256,6 +368,7 @@ class WeeklySummaryStartDateTest {
     private ReadTools readTools(WeeklySummaryService service, LocalDate today) {
         Clock clock = Clock.fixed(ZonedDateTime.of(today.atTime(12, 0), BOSTON).toInstant(), BOSTON);
         return new ReadTools(programService, workoutService, climbSessionService, noteService, service,
+                new TrainingHistoryService(workoutService, climbSessionService, currentTraining), currentTraining,
                 new ToolResults(jsonMapper), jsonMapper, clock);
     }
 
@@ -288,6 +401,13 @@ class WeeklySummaryStartDateTest {
     private long importedWorkout(LocalDate date, Long programDayId) {
         return jdbc.queryForObject("INSERT INTO " + t("workouts") + " (workout_date, program_day_id, source, client_id) "
                 + "VALUES (?, ?, 'IMPORT', ?) RETURNING id", Long.class, date, programDayId, UUID.randomUUID());
+    }
+
+    private void namedSets(long workoutId, String exerciseName, int count) {
+        for (int setNumber = 1; setNumber <= count; setNumber++) {
+            jdbc.update("INSERT INTO " + t("exercise_sets") + " (workout_id, exercise_name, set_number, reps, "
+                    + "weight_lbs) VALUES (?, ?, ?, 8, 100)", workoutId, exerciseName, setNumber);
+        }
     }
 
     private void sets(long workoutId, int count) {

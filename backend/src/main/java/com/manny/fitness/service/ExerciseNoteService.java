@@ -21,8 +21,8 @@ public class ExerciseNoteService {
     }
 
     @Transactional(readOnly = true)
-    public List<LastNoteRow> lastNotes() {
-        return repository.findLastNotes();
+    public List<LastNoteRow> lastNotes(HistoryScope scope) {
+        return repository.findLastNotes(scope);
     }
 
     @Transactional(readOnly = true)

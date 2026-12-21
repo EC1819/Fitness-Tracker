@@ -4,6 +4,7 @@ import com.manny.fitness.dto.LastNoteRow;
 import com.manny.fitness.dto.PinnedNoteRequest;
 import com.manny.fitness.dto.PinnedNoteResponse;
 import com.manny.fitness.service.ExerciseNoteService;
+import com.manny.fitness.service.HistoryScope;
 import jakarta.validation.Valid;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
@@ -20,9 +21,10 @@ public class ExerciseNoteController {
         this.service = service;
     }
 
+    // ?scope=current|all-time, the same rules as best-sets. Pinned notes below have no scope.
     @GetMapping("/last-notes")
-    public List<LastNoteRow> lastNotes() {
-        return service.lastNotes();
+    public List<LastNoteRow> lastNotes(@RequestParam(required = false) String scope) {
+        return service.lastNotes(HistoryScope.parse(scope));
     }
 
     @GetMapping("/pinned-notes")

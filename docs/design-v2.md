@@ -324,8 +324,20 @@ ALTER TABLE workouts
 training plan; everything before it is history. It is read into `PlanProperties` as a `LocalDate`. A value that isn't a
 date (or is empty) stops the app at startup with `PLAN_START_DATE must be a date like 2027-01-11, but was '…'`.
 
-A workout is **current training** only if `source = 'APP'` and `workout_date >=` the plan start date. The weekly report
-(§5.1, §6.3) and `get_week` count only current training for lifting.
+A workout is **current training** only if `source = 'APP'` and `workout_date >=` the plan start date. Everything else
+(`IMPORT` history, app workouts dated before the start) is history: it is still shown, but it never counts toward the
+plan.
+
+- **Where the rule lives.** Once, in `service/CurrentTraining.java`, which reads `PlanProperties`. It holds the rule in
+  its two forms side by side: `CurrentTraining.SQL`, the fragment `(w.source = 'APP' AND w.workout_date >= :planStart)`
+  used by every `JdbcClient` query (the workouts table must be called `w`), and `isCurrent(Workout)` for workouts
+  Hibernate has loaded. `CurrentTrainingTest` checks that both give the same answer on the same rows. No other file
+  repeats the date or the rule; the frontend gets the date from the backend (`planStartDate` in the weekly report).
+- **Who uses it.** The weekly report (§5.1, §6.3) and `get_week` count only current training for lifting; the history
+  endpoints with `?scope=current` (§6.6); and "done" in `get_today` and `GET /api/program/today` (§6.1).
+- **`TrainingHistoryService`** holds the two lookups built on the rule that work on loaded workouts: the workout list
+  by scope and "is this planned day done on this date". They are not in `WorkoutService` because the import program
+  (§4.10) builds `WorkoutService` on its own, without the plan settings.
 
 ### 4.8 Relationships and Deletion Behavior
 
@@ -544,7 +556,8 @@ shown as 0. It orders by the number, not by the label: as text `V10` would sort 
 
 ### 5.1 Weekly check-in report: queries A–D (built)
 
-These four queries build `GET /api/check-ins/weekly` (§6.3). They run in `WeeklySummaryService` with Spring's
+These four queries, and the "other workouts" query at the end of this section, build
+`GET /api/check-ins/weekly` (§6.3). They run in `WeeklySummaryService` with Spring's
 `JdbcClient`. Every date is a named parameter (`:weekStart`, `:weekEnd`), never text added to the SQL. `:weekEnd` is
 `:weekStart + 6 days`, so `BETWEEN :weekStart AND :weekEnd` covers exactly seven days (Monday to Sunday, both ends
 included).
@@ -684,25 +697,59 @@ WHERE week_start = :weekStart;
   previous check-in. If there is no check-in for the requested week, the query returns no row and the response has
   `"checkIn": null`.
 
+#### Other workouts of the week (`otherWorkouts`)
+
+```sql
+SELECT w.id,
+       w.workout_date,
+       w.source,
+       COUNT(DISTINCT es.exercise_name) AS exercise_count,
+       COUNT(es.id)                     AS set_count,
+       (w.source = 'APP' AND w.workout_date >= :planStart) AS counts_toward_sets
+FROM workouts w
+         LEFT JOIN exercise_sets es ON es.workout_id = w.id
+WHERE w.workout_date BETWEEN :weekStart AND :weekEnd
+  AND (w.program_day_id IS NULL OR NOT (w.source = 'APP' AND w.workout_date >= :planStart))
+GROUP BY w.id
+ORDER BY w.workout_date, w.id;
+```
+
+- The week's workouts that make no plan day done: every workout without a plan day, plus linked ones that aren't
+  current training (`IMPORT`, or before the start date). Both rule copies in this SQL are `CurrentTraining.SQL`.
+- `counts_toward_sets` is the rule itself. It is `true` for a current-training workout without a plan day (an extra
+  session after the start): its sets are already in `doneSets` (query B). It is `false` for imports and pre-start
+  workouts, which count nowhere. So `doneSets` = sets of linked current workouts + `setCount` of the rows with
+  `countsTowardSets` true.
+- The list is only shown. It never changes `lifts`, `plannedSets` or `doneSets`.
+- `LEFT JOIN` keeps a workout with no sets (0 exercises, 0 sets). `exercise_count` is the number of different exercise
+  names that have sets. `GROUP BY w.id` is enough to select `w`'s other columns, because `id` is the primary key.
+- No notes are selected on purpose.
+
 ### 5.2 Climbing progress and best sets: queries E and F (built)
 
 These two queries build `GET /api/exercises/best-sets` and `GET /api/climbs/progress` (§6.5). Together with Query 3
 they are the three climbing and strength reports. They run with `JdbcClient` and records, in `ExerciseReportService`
-and `ClimbReportService`, for the same reason as §5.1: they only read, and a result row is not a table row. Neither
-takes a parameter, so there is nothing to bind. Both cover all history.
+and `ClimbReportService`, for the same reason as §5.1: they only read, and a result row is not a table row. Query F
+takes no parameter and covers all history. Query E takes the history scope (§6.6).
 
 #### E. Best set per exercise
 
 ```sql
 WITH ranked AS (
-    SELECT es.exercise_name, es.weight_lbs, es.reps, w.workout_date,
+    SELECT es.exercise_name, es.weight_lbs, es.reps, w.workout_date, w.source,
            ROW_NUMBER() OVER (PARTITION BY es.exercise_name
                               ORDER BY es.weight_lbs DESC, es.reps DESC, w.workout_date DESC, es.id DESC) AS rn
     FROM exercise_sets es
     JOIN workouts w ON w.id = es.workout_id
+    WHERE (:allTime OR (w.source = 'APP' AND w.workout_date >= :planStart))
 )
-SELECT exercise_name, weight_lbs, reps, workout_date FROM ranked WHERE rn = 1 ORDER BY exercise_name;
+SELECT exercise_name, weight_lbs, reps, workout_date, source FROM ranked WHERE rn = 1 ORDER BY exercise_name;
 ```
+
+- **Scope.** The `WHERE` is `CurrentTraining.SQL_IN_SCOPE`. With `?scope=all-time` (or no scope) `:allTime` is true and
+  every set counts, as before. With `?scope=current` it is false, so only sets of current-training workouts are ranked.
+  The filter sits *inside* the CTE, before the ranking: the answer is the best current set, not the all-time best
+  thrown away because it was imported. `source` is the source of the workout the best set came from.
 
 - The best set is the **heaviest** one. A weight tie goes to more reps, then to the later workout date. This is
   "heaviest set ever", not an estimated one-rep max.
@@ -784,7 +831,7 @@ Method + URL for each feature; which tools Claude gets.
 |----------------|----------------------------------|-----------------------------------------------------------|---------------|
 | `POST`         | `/api/auth/login`                | Log in                                                    | Built         |
 | `GET`          | `/api/program`                   | Retrieve the entire week's plan                           | Built         |
-| `GET`          | `/api/program/today?date=...`    | Retrieve that date's session and exercises                | Built         |
+| `GET`          | `/api/program/today?date=...`    | Retrieve that date's session and exercises, and `done`    | Built         |
 | `PUT`          | `/api/program/days/{dayOfWeek}`  | Create or replace one day's plan (records a change)       | Built         |
 | `GET`          | `/api/program/changes`           | Retrieve change history, newest first                     | Built         |
 | `POST`         | `/api/program/proposals`         | Propose a plan for one day                                | Built         |
@@ -796,7 +843,9 @@ Method + URL for each feature; which tools Claude gets.
 | `DELETE`       | `/api/climb-sessions/{id}`       | Delete a session (its climbs go with it)                  | Built         |
 | `GET`          | `/api/climbs/pyramid`            | Retrieve sends per grade (Query 3)                        | Built         |
 | `GET`          | `/api/climbs/progress`           | Hardest send per session and best so far (query F, §5.2)  | Built         |
-| `GET`          | `/api/exercises/best-sets`       | Best set of each exercise (query E, §5.2)                 | Built         |
+| `GET`          | `/api/exercises/best-sets?scope=` | Best set of each exercise (query E, §5.2; scope §6.6)    | Built         |
+| `GET`          | `/api/exercises/last-notes?scope=` | Newest note and tags per exercise (scope §6.6)          | Built         |
+| `GET`          | `/api/workouts?scope=`           | Workouts, newest first (scope §6.6)                       | Built         |
 | `GET`          | `/api/check-ins/weekly?weekStart=` | Weekly report: lifts, sets, climbing, check-in (§5.1, §6.3) | Built       |
 | `PUT`          | `/api/check-ins/{weekStart}`     | Save average weight, waist, and notes (§6.4)              | Built         |
 
@@ -850,6 +899,12 @@ linked to it stay linked. The exercises are replaced, so they get new ids.
 **Day response** (returned by `PUT`, `today`, and as a list by `GET /api/program`): `id`, `dayOfWeek`, `sessionType`,
 `name`, `location`, `startTime` (`HH:mm:ss`), and `exercises` sorted by `position`. Each exercise has `id` plus the
 request's exercise fields. `GET /api/program` sorts days by `dayOfWeek` and returns `[]` when nothing is planned.
+
+**`GET /api/program/today?date=`** returns the day response with the same fields, names and meaning, plus **`done`**
+(`ProgramTodayResponse`): `null` on a rest day; on a lift day `true` only when a current-training workout (§4.7) dated
+`date` is linked to the day, so an `IMPORT` workout or an app workout before the start date never makes it done; on a
+climbing day `true` when a climbing session was logged that date. It is the same check as `get_today`'s `done`
+(`TrainingHistoryService.isDone`). The Today screen reads only the old fields, so the new one changes nothing there.
 
 **Change response** (`GET /api/program/changes`, newest first): `id`, `programDayId`, `dayOfWeek`, `status`,
 `proposedBy`, `previousPlan`, `newPlan`, `changeReason`, `createdAt`, `decidedAt`. `programDayId` is `null` if the
@@ -960,7 +1015,11 @@ queries are A–D in §5.1.
     "notes": "Felt strong",
     "weightChange": -1.25
   },
-  "planStartDate": "2026-01-05"
+  "planStartDate": "2026-01-05",
+  "otherWorkouts": [
+    {"id": 41, "date": "2026-03-03", "source": "APP", "exerciseCount": 2, "setCount": 6, "countsTowardSets": true},
+    {"id": 38, "date": "2026-03-05", "source": "IMPORT", "exerciseCount": 3, "setCount": 9, "countsTowardSets": false}
+  ]
 }
 ```
 
@@ -968,6 +1027,10 @@ queries are A–D in §5.1.
   before `planStartDate` are never listed. `status` is `done` or `missed`.
 - `planStartDate` is `app.plan-start-date` (`PLAN_START_DATE`, default `2027-01-11`). Lifts and sets only count from
   that day on, and only workouts saved in the app (`source` `APP`) count; climbing and the check-in don't use it.
+- `otherWorkouts` (§5.1, "Other workouts of the week"): the week's workouts that make no plan day done, oldest
+  first, with no notes.
+  `countsTowardSets` is `true` for current training (its sets are in `doneSets`), `false` for imports and pre-start
+  workouts. `[]` when every workout of the week made a day done. It never changes `lifts` or `sets`.
 - `climbing` is always present. An empty week gives zeros and `"hardestSend": null`. `hardestSend` is a grade number
   (VB = -1, V0 = 0), not a label.
 - `checkIn` is `null` when there is no check-in for that week (the response is still 200, because the other sections
@@ -1104,10 +1167,11 @@ numbers (VB = -1, V0 = 0), not labels. `hardestSend` is `null` for a session wit
 ]
 ```
 
-`GET /api/exercises/best-sets` (query E), the best set of every exercise ever logged, ordered by exercise name:
+`GET /api/exercises/best-sets?scope=` (query E), the best set of every exercise logged in the scope (§6.6), ordered by
+exercise name. `source` is where the workout of that set came from:
 
 ```json
-[{"exerciseName": "Squat", "weightLbs": 225.00, "reps": 5, "workoutDate": "2026-03-02"}]
+[{"exerciseName": "Squat", "weightLbs": 225.00, "reps": 5, "workoutDate": "2026-03-02", "source": "APP"}]
 ```
 
 **Errors:**
@@ -1126,6 +1190,29 @@ A rejected request saves nothing.
 the same date and gym, and a future date is accepted. Unknown fields are ignored (a misspelled `sent` is saved as
 `false`), and a decimal in a whole-number field is cut off (`grade` `2.5` is saved as `2`), as in §6.1.
 
+### 6.6 History scope: current training or all-time (built)
+
+Three history endpoints take **`?scope=current|all-time`**:
+
+| Endpoint                         | `current`                                          | `all-time` (or no `scope`)                 |
+|----------------------------------|----------------------------------------------------|--------------------------------------------|
+| `GET /api/exercises/best-sets`   | Best set per exercise of current training only     | Every workout, `APP` and `IMPORT`, any date |
+| `GET /api/exercises/last-notes`  | Newest note/tags per exercise of current training  | Every workout                              |
+| `GET /api/workouts`              | Current-training workouts, newest first            | Every workout, newest first                |
+
+- **Current training** is the rule of §4.7 (`CurrentTraining`). The SQL endpoints add `CurrentTraining.SQL_IN_SCOPE`,
+  `(:allTime OR <rule>)`, to their `WHERE`; the workout list filters with `CurrentTraining.isCurrent`.
+- **No scope is `all-time`**, so the behavior before scopes, and any old caller, stay exactly the same.
+- **An unknown value** (anything but exactly `current` or `all-time`, so also `CURRENT` or an empty `scope=`) is
+  **400** in the app's usual shape: `{"scope": "must be current or all-time"}` (`HistoryScope.parse` throws
+  `InvalidFieldException`).
+- Every best-set row has `source` (`APP` or `IMPORT`), the source of the workout the best set came from. Workout
+  responses already had `source`.
+- Pinned notes have no scope.
+- **Who uses which.** The workout logger asks for `current` (Previous, set suggestions, Recent, Last time, PRs and the
+  PR counts) and `all-time` workouts only for the list of exercise names. Progress → Personal records switches between
+  the two. The Strength history uses no scope (all-time) and labels imported workouts.
+
 ### Claude Connector Tools (built)
 
 The backend is also an **MCP server**. MCP (Model Context Protocol) is a standard way for Claude to find out which
@@ -1134,9 +1221,9 @@ in the `mcp` package and uses Spring AI 2.0.x, the line for Spring Boot 4.1.
 
 | Tool                  | Inputs                                                       | What it returns                                                                 | Access                    |
 |-----------------------|--------------------------------------------------------------|---------------------------------------------------------------------------------|---------------------------|
-| `get_today`           | none                                                         | Today's session, whether it's done, and each exercise's target, alternatives, pinned note and last note and tags | Read |
-| `get_week`            | `weekStart?` (a Monday, default this week)                   | The weekly report (§6.3), with `planStartDate`. A lift still to come is `upcoming`, not `missed` | Read     |
-| `get_recent_logs`     | `days?` (1–90, default 28)                                   | Workouts (each with its `source`) and climbing sessions, newest first, with swaps, skips, notes, tags and sets | Read |
+| `get_today`           | none                                                         | Today's session, whether it's done (current training only), `planStartDate`, and each exercise's target, alternatives, pinned note and last note and tags (current training only) | Read |
+| `get_week`            | `weekStart?` (a Monday, default this week)                   | The weekly report (§6.3), with `planStartDate` and `otherWorkouts`. A lift still to come is `upcoming`, not `missed` | Read     |
+| `get_recent_logs`     | `days?` (1–90, default 28)                                   | Workouts (each with its `source`, imports included) and climbing sessions, newest first, with swaps, skips, notes, tags and sets | Read |
 | `get_program`         | none                                                         | The whole plan, and the proposals still waiting                                 | Read                      |
 | `propose_program_day` | `dayOfWeek`, `plan`, `reason`                                | The proposal's id, its status and a short diff                                  | Write (approval required) |
 | `save_weekly_checkin` | `weekStart`, `averageWeightLbs?`, `waistInches?`, `notes?`   | The saved check-in                                                              | Write                     |
@@ -1156,11 +1243,17 @@ server's own clock may be in UTC. The REST endpoints still get their dates from 
 
 **Before the plan start date.** `get_week` is the report with `missed` relabelled `upcoming` for lifts still to come.
 Lift days before the start date aren't in the report, so they are never relabelled; a week before the start has no
-lifts. `get_today` and `GET /api/program/today` (the Today screen's card) don't use the start date: they show the
-weekday's planned session on any date, and the Today card's Start button works. A workout logged then is saved as `APP`
-but is history and never counts in the report. `get_today`'s `done` still means "a workout today is linked to this
-day", whatever its `source` and date, so it also counts `IMPORT` workouts and ones before the start date. That is a
-known difference from the report, left for a later session.
+lifts. `get_today` and `GET /api/program/today` (the Today screen's card) still show the weekday's planned session on
+any date, and the Today card's Start button works. A workout logged then is saved as `APP` but is history and never
+counts in the report.
+
+**Done and last time in `get_today`.** `done` follows the report's rule: a lift day is done only when a
+current-training workout of today is linked to it, never an `IMPORT` workout or one before the start date
+(`TrainingHistoryService.isDone`, shared with `GET /api/program/today`). A climbing day is done by any session that
+date, as before. Each exercise's `lastTime` uses `last-notes?scope=current`, like the workout logger, so from the start
+date on nothing from before it or from an import is "last time". `planStartDate` is always in the answer, so Claude
+can say when counting starts. For older history, imports included, Claude uses `get_recent_logs`; its description says
+`IMPORT` rows are older history from the training log that never count toward adherence.
 
 **`propose_program_day`** takes the whole day, in the shape `get_program` returns. It saves a `PROPOSED` row by `CLAUDE`
 through the same service as §6.2 and never changes the plan. It refuses:

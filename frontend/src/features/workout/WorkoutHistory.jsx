@@ -6,7 +6,7 @@ import ListRow from "../../ui/ListRow.jsx";
 import SectionHeader from "../../ui/SectionHeader.jsx";
 import { joinParts, plural } from "../plan/planFormat";
 import WorkoutDetail from "./WorkoutDetail.jsx";
-import { durationSeconds, exercisesOf, formatDuration } from "./workoutLogic";
+import { durationSeconds, exercisesOf, formatDuration, isImported } from "./workoutLogic";
 
 const ROWS_SHOWN = 10;
 
@@ -15,7 +15,8 @@ function formatWorkoutDate(isoDate) {
     return formatFriendlyDate(isoDate, { includeYear: isoDate.slice(0, 4) !== todayIso().slice(0, 4) });
 }
 
-// workouts comes newest first from the backend.
+// workouts comes newest first from the backend: every workout (all-time), so
+// imported history is listed too, with "Imported" before its exercises.
 export default function WorkoutHistory({ workouts, onDeleted }) {
     // The workout stays set while the sheet slides shut, so it doesn't go blank.
     const [selected, setSelected] = useState(null);
@@ -35,7 +36,10 @@ export default function WorkoutHistory({ workouts, onDeleted }) {
                     formatWorkoutDate(workout.workoutDate),
                     formatDuration(durationSeconds(workout.startedAt, workout.finishedAt))
                 )}
-                subtitle={done.map((exercise) => exercise.exerciseName).join(", ")}
+                subtitle={joinParts(
+                    isImported(workout) && "Imported",
+                    done.map((exercise) => exercise.exerciseName).join(", ")
+                )}
                 value={plural(workout.sets.length, "set")}
                 navigates
                 onClick={() => handleSelect(workout)}

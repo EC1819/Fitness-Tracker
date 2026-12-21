@@ -24,7 +24,8 @@ export default function ProgressScreen() {
                 )}
             </ListGroup>
             <MeasurementsSection />
-            <PersonalRecords />
+            {/* The start date for the records labels comes from the weekly report. */}
+            <PersonalRecords planStartDate={weekly.data?.planStartDate ?? null} />
 
             <CheckInSheet
                 open={isCheckInOpen}
