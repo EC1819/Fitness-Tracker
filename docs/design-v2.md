@@ -309,7 +309,14 @@ ALTER TABLE workouts
   refuses a request without a `clientId` (`{"clientId": "must not be null"}`), runs the same Bean Validation rules
   `@Valid` runs for an app save (`ConstraintViolationException` when one breaks) and the same database lookups
   (`programDayId`, `plannedExerciseId`). It is idempotent: a `clientId` that is already saved returns that workout and
-  inserts nothing. No controller and no Claude tool calls it; `WorkoutSourceRulesTest` fails if one starts to.
+  inserts nothing. No controller and no Claude tool calls it; `WorkoutSourceRulesTest` fails if one starts to. The only
+  caller is the one-time history import runner (§4.10).
+- **Planned name as text.** `importWorkout(request, plannedNamesByPosition)` also takes, for exercises of imported
+  history that replaced a planned one, the planned exercise's name by position. It is stored in
+  `workout_exercises.planned_exercise_name` with `planned_exercise_id` `NULL`, because the plan of that time isn't in
+  the app. Each name must match an exercise position, be non-blank, fit 100 characters and not come with a
+  `plannedExerciseId`; otherwise it is refused (`InvalidFieldException`) and nothing is saved. `WorkoutExerciseRequest`
+  has no such field, so the API can't set it (`ImportOnlyFieldsApiTest`).
 - `source` is in every workout response (`GET /api/workouts`, `GET /api/workouts/{id}`, the `POST` answer) and on each
   workout of `get_recent_logs`.
 
@@ -340,6 +347,115 @@ A workout is **current training** only if `source = 'APP'` and `workout_date >=`
 
 There is no foreign key between the two. A logged workout points to its planned day through `workouts.program_day_id`,
 and individual sets are compared to planned exercises by `exercise_name`. This means the names have to match exactly.
+
+### 4.10 One-time history import runner (built)
+
+Loads the approved history file (`import-data/history-import.json`, format `fitness-tracker-history-import` version 1)
+through `WorkoutService.importWorkout` as `IMPORT` workouts. The file is personal data: `import-data/` is in
+`.gitignore` and the file is never committed. It is approved data, so the runner never changes a value: anything it
+can't import exactly stops the run.
+
+**How it starts.** `HistoryImportApplication` (package `importer`) is its own small program with its own `main`. It
+always turns on the `import` profile (which reads `application-import.yaml`) and never starts a web server. It is not a
+`@SpringBootApplication`: it enables Spring Boot's auto-configuration, points `@EntityScan` and
+`@EnableJpaRepositories` at `model/` and `repository/`, and imports only `WorkoutService` and the import's own beans.
+So it needs no login or OAuth secrets, and builds no controllers, security or Claude tools. Every import class has
+`@Profile("import")`, so the normal app and the tests (which scan the same package) never build them
+(`ImportRunnerNotActiveTest`). It exits with code 0 when the dry run or the import succeeded, 1 otherwise.
+
+**Settings** (command-line arguments; the connection comes from `DB_URL`, `DB_USERNAME`, `DB_PASSWORD` as for the app):
+
+| Setting                       | Meaning                                                                        |
+|-------------------------------|--------------------------------------------------------------------------------|
+| `app.import.file`             | Path of the import file                                                        |
+| `app.import.expected-sha256`  | The SHA-256 the file's bytes must have                                         |
+| `app.import.commit`           | `false` (default) = dry run; `true` = commit                                   |
+| `app.import.confirm-target`   | `host:port/database`; must equal where `DB_URL` points, or the run is refused |
+
+`application-import.yaml` turns Flyway off (the import never changes the schema), keeps `show-sql` off and silences the
+Hibernate loggers that print SQL errors (which can repeat a whole row) or the JDBC URL (which can hold a password).
+
+**Checks before any data is touched** (`ImportPreflight`, which Hibernate waits for, so they run before it connects):
+
+1. **Target.** `DB_URL` is parsed into host, port (default 5432) and database (`JdbcTarget`); a user, password or
+   `?query` such as `?sslmode=require` is ignored. That `host:port/database` must equal `confirm-target` exactly.
+   Several hosts, or no database, are refused.
+2. **File, in memory** (`ImportFileChecker`): the SHA-256 equals `expected-sha256` (otherwise both values are
+   shown); format and version match; workouts, entries, sets, distinct names and the date range, recounted from the
+   data, equal the file's `expected` block; `importKey`s and `clientId`s are unique; each `clientId` is
+   `uuid5(uuid5(NAMESPACE_URL, "https://github.com/EC1819/Fitness-Tracker/import/training-log-2026"), importKey)`;
+   every `source` is `IMPORT`; `programDayId` is `null`, every status is `DONE`, no change reason, no tags, no blank
+   note; names and `replacesPlanned` fit 100 characters; and the app's own Bean Validation rules pass on the exact
+   request each workout becomes. Unknown fields, repeated keys and numbers written as text are refused.
+3. **Weight basis can be read back.** `weightBasis` is one of `TOTAL`, `PER_SIDE`, `PER_ARM`, `PER_DUMBBELL`,
+   `BODYWEIGHT`, `NOT_ESTABLISHED`. `PER_SIDE` names contain `(per side)`, `PER_ARM` `(per arm)`, `PER_DUMBBELL`
+   `(per hand)`, and no other basis has one of these markers; `BODYWEIGHT` sets are all 0 lb; a `NOT_ESTABLISHED`
+   note contains "per side or total".
+4. **Database, read only:** `current_database()` is the confirmed one, and `flyway_schema_history` has version 6
+   applied successfully and no failed row. Otherwise: "database is not on V6, deploy the app first". (`ddl-auto:
+   validate` checks tables and columns, not constraints, so the version comes from Flyway's history.)
+
+**The import** (`HistoryImporter`): one transaction for the whole file. Each workout goes through `importWorkout`,
+whose own `TransactionTemplate` joins the outer transaction (propagation `REQUIRED`), so nothing commits on its own.
+A `clientId` that is already saved counts as **already imported** and is not inserted. Then, inside the same
+transaction, the post-insert checks read back the file's `clientId`s: that many workouts, all `IMPORT`; the expected
+entries and sets; no set without an exercise of its own workout and name; the date range; the heaviest set per
+exercise name equals the file; each `replacesPlanned` is the saved `planned_exercise_name` with no planned slot. A dry
+run then rolls back; a commit commits only if every workout and check passed. Any error rolls back everything.
+
+**Field mapping**
+
+| File                                                         | Stored as                                              |
+|--------------------------------------------------------------|--------------------------------------------------------|
+| `workoutDate`, `notes`, `clientId`                           | `workouts.workout_date`, `notes`, `client_id`          |
+| `startedAt`, `finishedAt` (ISO with offset, may be `null`)   | `workouts.started_at`, `finished_at` (same instant)    |
+| (always)                                                     | `workouts.source = 'IMPORT'`, `program_day_id = NULL`  |
+| `position`, `exerciseName`, `status`, `note`                 | `workout_exercises.position`, `exercise_name`, `status`, `note` |
+| `replacesPlanned`                                            | `workout_exercises.planned_exercise_name` (`planned_exercise_id = NULL`) |
+| `changeReason` (`null`), `tags` (`[]`)                       | `change_reason = NULL`, `tags = '{}'`                  |
+| `setNumber`, `weightLbs`, `reps`, `repsLeft`                 | `exercise_sets.set_number`, `weight_lbs`, `reps`, `reps_left`; `exercise_name` copied from the exercise |
+| `weightBasis`, `originalLogText`, `sessionLabel`, `sourceRef`, `importKey` | Not stored. The file, kept by its SHA-256, is their record; the basis can be read back from the name, 0-lb sets or the note (check 3). |
+
+**Report.** Printed at the end: target (`host:port/database`), file path, SHA-256 OK, schema check, mode; per
+workout its date, `importKey`, exercise and set counts and `NEW` or `ALREADY IMPORTED`; totals; post-insert checks;
+then `DRY RUN, ROLLED BACK`, `COMMITTED`, `FAILED, ROLLED BACK` or `REFUSED`. It never prints notes, log text or
+exercise names; a database error is shown only by its SQLState.
+
+#### How to run the import
+
+From `backend/`, in Windows PowerShell 5.1. The connection comes from environment variables, and the password is typed
+at a hidden prompt, never on the command line. The example host is made up.
+
+```powershell
+cd backend
+$env:DB_URL = "jdbc:postgresql://ep-example-123456.us-east-2.aws.example.tech:5432/neondb?sslmode=require"
+$env:DB_USERNAME = "neondb_owner"
+$env:DB_PASSWORD = [System.Net.NetworkCredential]::new('', (Read-Host 'DB password' -AsSecureString)).Password
+```
+
+`confirm-target` is `host:port/database` only. The `?sslmode=require` query string is ignored for it, so here it is
+`ep-example-123456.us-east-2.aws.example.tech:5432/neondb`.
+
+Dry run (the default; prints the report and rolls back):
+
+```powershell
+.\mvnw spring-boot:run "-Dspring-boot.run.main-class=com.manny.fitness.importer.HistoryImportApplication" "-Dspring-boot.run.arguments=--app.import.file=../import-data/history-import.json --app.import.expected-sha256=b2794e195cf0648fabf7542a805962e93d8f133d5de004d1c3493eda05643764 --app.import.confirm-target=ep-example-123456.us-east-2.aws.example.tech:5432/neondb"
+```
+
+Commit (the same, plus `--app.import.commit=true`):
+
+```powershell
+.\mvnw spring-boot:run "-Dspring-boot.run.main-class=com.manny.fitness.importer.HistoryImportApplication" "-Dspring-boot.run.arguments=--app.import.file=../import-data/history-import.json --app.import.expected-sha256=b2794e195cf0648fabf7542a805962e93d8f133d5de004d1c3493eda05643764 --app.import.confirm-target=ep-example-123456.us-east-2.aws.example.tech:5432/neondb --app.import.commit=true"
+```
+
+Afterwards, clear the password from the session:
+
+```powershell
+Remove-Item Env:DB_PASSWORD
+```
+
+Deploy the app to the target first, so Flyway has brought it to V6; the import never migrates. Running the commit again
+is safe: every workout is reported as `ALREADY IMPORTED` and nothing is inserted.
 
 ## 5. Queries the app needs
 

@@ -5,3 +5,5 @@ out/
 
 # IntelliJ HTTP Client private environment (real credentials, never commit)
 http-client.private.env.json
+# One-time import data (personal training history). Never commit it.
+import-data/

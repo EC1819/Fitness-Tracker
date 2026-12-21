@@ -57,7 +57,7 @@ public class WorkoutService {
     // Every workout saved through the API is APP. WorkoutRequest has no source field, so a "source" in the JSON is
     // ignored (Spring Boot's Jackson setup skips unknown fields) and can't change that.
     public SavedWorkout createWorkout(WorkoutRequest request) {
-        return save(request, WorkoutSource.APP);
+        return save(request, WorkoutSource.APP, Map.of());
     }
 
     // INTERNAL ONLY: saves one workout of imported history as IMPORT. No controller or Claude tool may call it
@@ -65,7 +65,16 @@ public class WorkoutService {
     // same workout return the saved one instead of adding a copy. The request gets the same rules as an app save:
     // the annotations that @Valid runs in the controller are run here by hand, then the same lookups as an app save.
     public SavedWorkout importWorkout(WorkoutRequest request) {
+        return importWorkout(request, Map.of());
+    }
+
+    // The same, plus plannedNamesByPosition: for an exercise of imported history that replaced a planned one, the
+    // planned exercise's name, keyed by the exercise's position. It is stored as planned_exercise_name with no planned
+    // slot, because the plan of that time isn't in the app. Only this internal path can set that text:
+    // WorkoutExerciseRequest has no field for it, so the API can't.
+    public SavedWorkout importWorkout(WorkoutRequest request, Map<Integer, String> plannedNamesByPosition) {
         Objects.requireNonNull(request, "request");
+        Objects.requireNonNull(plannedNamesByPosition, "plannedNamesByPosition");
         if (request.clientId() == null) {
             throw new InvalidFieldException("clientId", "must not be null");
         }
@@ -73,20 +82,47 @@ public class WorkoutService {
         if (!violations.isEmpty()) {
             throw new ConstraintViolationException(violations);
         }
-        return save(request, WorkoutSource.IMPORT);
+        checkPlannedNames(request, plannedNamesByPosition);
+        return save(request, WorkoutSource.IMPORT, plannedNamesByPosition);
+    }
+
+    // Each planned name must belong to an exercise of this request that has no planned slot, and fit the column.
+    private static void checkPlannedNames(WorkoutRequest request, Map<Integer, String> plannedNamesByPosition) {
+        for (Map.Entry<Integer, String> entry : plannedNamesByPosition.entrySet()) {
+            int index = IntStream.range(0, request.exercises().size())
+                    .filter(i -> Objects.equals(request.exercises().get(i).position(), entry.getKey()))
+                    .findFirst()
+                    .orElseThrow(() -> new InvalidFieldException("plannedExerciseName",
+                            "position " + entry.getKey() + " has no exercise"));
+            String field = "exercises[" + index + "].plannedExerciseName";
+            String name = entry.getValue();
+            if (name == null || name.isBlank()) {
+                throw new InvalidFieldException(field, "must not be blank");
+            }
+            if (name.length() > 100) {
+                throw new InvalidFieldException(field, "size must be between 0 and 100");
+            }
+            if (request.exercises().get(index).plannedExerciseId() != null) {
+                throw new InvalidFieldException(field, "can't be sent together with plannedExerciseId");
+            }
+        }
     }
 
     // Not @Transactional on purpose. When two requests with the same clientId arrive at once, both can find nothing and
     // both insert. The UNIQUE constraint refuses the second one, and PostgreSQL then ignores everything else in that
     // transaction. So the insert has its own transaction, and reading the winner's workout happens in a new one.
     // An existing clientId returns the saved workout as it is, whatever its source.
-    private SavedWorkout save(WorkoutRequest request, WorkoutSource source) {
+    //
+    // When the caller already has a transaction open (the history import runs every workout in one), the
+    // TransactionTemplate joins it instead of starting its own (propagation REQUIRED, the default). Then nothing here is
+    // committed until the caller commits, and a rollback by the caller undoes it all.
+    private SavedWorkout save(WorkoutRequest request, WorkoutSource source, Map<Integer, String> plannedNames) {
         Optional<Workout> earlier = findByClientId(request.clientId());
         if (earlier.isPresent()) {
             return new SavedWorkout(earlier.get(), false);
         }
         try {
-            return new SavedWorkout(transaction.execute(status -> insert(request, source)), true);
+            return new SavedWorkout(transaction.execute(status -> insert(request, source, plannedNames)), true);
         } catch (DataIntegrityViolationException ex) {
             // Any other broken rule finds no workout here and stays an error.
             return findByClientId(request.clientId())
@@ -103,7 +139,7 @@ public class WorkoutService {
     }
 
     // Looking up the plan and saving the workout happen in one transaction. A wrong id saves nothing.
-    private Workout insert(WorkoutRequest request, WorkoutSource source) {
+    private Workout insert(WorkoutRequest request, WorkoutSource source, Map<Integer, String> plannedNames) {
         Workout workout = new Workout(request.workoutDate(), request.notes());
         workout.setClientId(request.clientId());
         workout.setSource(source);
@@ -115,7 +151,7 @@ public class WorkoutService {
         if (request.exercises().isEmpty()) {
             addFlatSets(workout, request.sets());
         } else {
-            addExercises(workout, request.exercises());
+            addExercises(workout, request.exercises(), plannedNames);
         }
         return repository.save(workout);
     }
@@ -136,18 +172,23 @@ public class WorkoutService {
     }
 
     // The new form. The index is the place in the request, which the error message needs; saving goes by position.
-    private static void addExercises(Workout workout, List<WorkoutExerciseRequest> requests) {
+    private static void addExercises(Workout workout, List<WorkoutExerciseRequest> requests,
+                                     Map<Integer, String> plannedNames) {
         IntStream.range(0, requests.size()).boxed()
                 .sorted(Comparator.comparing(index -> requests.get(index).position()))
-                .forEach(index -> addExercise(workout, requests.get(index), index));
+                .forEach(index -> addExercise(workout, requests.get(index), index,
+                        plannedNames.get(requests.get(index).position())));
     }
 
-    private static void addExercise(Workout workout, WorkoutExerciseRequest request, int index) {
+    // plannedName is only ever set by the import path; an app save always passes null.
+    private static void addExercise(Workout workout, WorkoutExerciseRequest request, int index, String plannedName) {
         WorkoutExercise exercise = new WorkoutExercise(request.position(), request.exerciseName(), request.status());
         if (request.plannedExerciseId() != null) {
             exercise.fillSlot(findSlot(workout.getProgramDay(), request.plannedExerciseId())
                     .orElseThrow(() -> new InvalidFieldException("exercises[" + index + "].plannedExerciseId",
                             "does not belong to the planned day")));
+        } else if (plannedName != null) {
+            exercise.keepPlannedName(plannedName);
         }
         String note = request.note() == null || request.note().isBlank() ? null : request.note();
         exercise.describe(request.changeReason(), note, request.tags().stream().distinct().toList());

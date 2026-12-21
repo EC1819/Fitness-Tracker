@@ -1,0 +1,225 @@
+{
+  "format": "fitness-tracker-history-import",
+  "formatVersion": 1,
+  "source": "synthetic test fixture, not real data",
+  "approvedPreview": "none",
+  "timeZone": "America/New_York",
+  "rules": [
+    "synthetic"
+  ],
+  "expected": {
+    "workouts": 3,
+    "exerciseEntries": 7,
+    "sets": 12,
+    "distinctExerciseNames": 7,
+    "firstDate": "2026-01-05",
+    "lastDate": "2026-01-09"
+  },
+  "workouts": [
+    {
+      "importKey": "synthetic-test:2026-01-05:push",
+      "clientId": "334806b1-c447-5691-b94e-807439db2e74",
+      "source": "IMPORT",
+      "workoutDate": "2026-01-05",
+      "programDayId": null,
+      "sessionLabel": "Synthetic 2026-01-05",
+      "sourceRef": "synthetic-test 2026-01-05",
+      "startedAt": "2026-01-05T18:00:00-05:00",
+      "finishedAt": null,
+      "notes": "Synthetic workout one.",
+      "exercises": [
+        {
+          "position": 1,
+          "exerciseName": "Bench press",
+          "status": "DONE",
+          "weightBasis": "TOTAL",
+          "originalLogText": "synthetic log line 1",
+          "note": null,
+          "replacesPlanned": null,
+          "changeReason": null,
+          "tags": [],
+          "sets": [
+            {
+              "setNumber": 1,
+              "weightLbs": 135,
+              "reps": 8,
+              "repsLeft": null
+            },
+            {
+              "setNumber": 2,
+              "weightLbs": 155,
+              "reps": 5,
+              "repsLeft": 2
+            }
+          ]
+        },
+        {
+          "position": 2,
+          "exerciseName": "Incline press (per side)",
+          "status": "DONE",
+          "weightBasis": "PER_SIDE",
+          "originalLogText": "synthetic log line 2",
+          "note": null,
+          "replacesPlanned": "Incline dumbbell press — test plan",
+          "changeReason": null,
+          "tags": [],
+          "sets": [
+            {
+              "setNumber": 1,
+              "weightLbs": 45,
+              "reps": 10,
+              "repsLeft": null
+            }
+          ]
+        },
+        {
+          "position": 3,
+          "exerciseName": "Hanging knee raise",
+          "status": "DONE",
+          "weightBasis": "BODYWEIGHT",
+          "originalLogText": "synthetic log line 3",
+          "note": null,
+          "replacesPlanned": null,
+          "changeReason": null,
+          "tags": [],
+          "sets": [
+            {
+              "setNumber": 1,
+              "weightLbs": 0,
+              "reps": 12,
+              "repsLeft": null
+            },
+            {
+              "setNumber": 2,
+              "weightLbs": 0,
+              "reps": 10,
+              "repsLeft": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "importKey": "synthetic-test:2026-01-07:pull",
+      "clientId": "ab1221f4-46f5-569c-a7fd-b2db093f9b19",
+      "source": "IMPORT",
+      "workoutDate": "2026-01-07",
+      "programDayId": null,
+      "sessionLabel": "Synthetic 2026-01-07",
+      "sourceRef": "synthetic-test 2026-01-07",
+      "startedAt": "2026-01-07T19:00:00-05:00",
+      "finishedAt": "2026-01-07T20:15:00-05:00",
+      "notes": null,
+      "exercises": [
+        {
+          "position": 1,
+          "exerciseName": "Hammer curl (per arm)",
+          "status": "DONE",
+          "weightBasis": "PER_ARM",
+          "originalLogText": "synthetic log line 1",
+          "note": null,
+          "replacesPlanned": null,
+          "changeReason": null,
+          "tags": [],
+          "sets": [
+            {
+              "setNumber": 1,
+              "weightLbs": 25,
+              "reps": 10,
+              "repsLeft": null
+            },
+            {
+              "setNumber": 2,
+              "weightLbs": 27.5,
+              "reps": 8,
+              "repsLeft": null
+            }
+          ]
+        },
+        {
+          "position": 2,
+          "exerciseName": "Pulldown, both arms",
+          "status": "DONE",
+          "weightBasis": "NOT_ESTABLISHED",
+          "originalLogText": "synthetic log line 2",
+          "note": "Recorded as 40x8. The log doesn't say whether 40 is per side or total.",
+          "replacesPlanned": null,
+          "changeReason": null,
+          "tags": [],
+          "sets": [
+            {
+              "setNumber": 1,
+              "weightLbs": 40,
+              "reps": 8,
+              "repsLeft": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "importKey": "synthetic-test:2026-01-09:legs",
+      "clientId": "877a3d53-196e-5f63-8bf4-b89fb4bb48f6",
+      "source": "IMPORT",
+      "workoutDate": "2026-01-09",
+      "programDayId": null,
+      "sessionLabel": "Synthetic 2026-01-09",
+      "sourceRef": "synthetic-test 2026-01-09",
+      "startedAt": null,
+      "finishedAt": null,
+      "notes": "Synthetic workout three.",
+      "exercises": [
+        {
+          "position": 1,
+          "exerciseName": "Seated dumbbell press (per hand)",
+          "status": "DONE",
+          "weightBasis": "PER_DUMBBELL",
+          "originalLogText": "synthetic log line 1",
+          "note": null,
+          "replacesPlanned": null,
+          "changeReason": null,
+          "tags": [],
+          "sets": [
+            {
+              "setNumber": 1,
+              "weightLbs": 30,
+              "reps": 10,
+              "repsLeft": null
+            }
+          ]
+        },
+        {
+          "position": 2,
+          "exerciseName": "Back squat",
+          "status": "DONE",
+          "weightBasis": "TOTAL",
+          "originalLogText": "synthetic log line 2",
+          "note": "Synthetic note.",
+          "replacesPlanned": "Paused squat — test plan",
+          "changeReason": null,
+          "tags": [],
+          "sets": [
+            {
+              "setNumber": 1,
+              "weightLbs": 185,
+              "reps": 5,
+              "repsLeft": null
+            },
+            {
+              "setNumber": 2,
+              "weightLbs": 185,
+              "reps": 5,
+              "repsLeft": null
+            },
+            {
+              "setNumber": 3,
+              "weightLbs": 205,
+              "reps": 3,
+              "repsLeft": 1
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

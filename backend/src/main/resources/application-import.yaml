@@ -1,0 +1,33 @@
+# Read only by the history import (HistoryImportApplication turns on the "import" profile), on top of application.yaml.
+spring:
+  main:
+    banner-mode: off
+    log-startup-info: false
+  # The import never changes the schema. ImportPreflight checks that the database is already on V6.
+  flyway:
+    enabled: false
+  jpa:
+    # Never print SQL: its values could include workout notes.
+    show-sql: false
+  ai:
+    mcp:
+      server:
+        enabled: false
+        annotation-scanner:
+          enabled: false
+
+app:
+  import:
+    # false = dry run. A real import needs --app.import.commit=true on purpose.
+    commit: false
+
+logging:
+  level:
+    # Hibernate logs PostgreSQL's error text, which can repeat a whole failing row (with its notes). The report prints a
+    # safe description instead.
+    org.hibernate.orm.jdbc.error: off
+    org.hibernate.engine.jdbc.spi.SqlExceptionHelper: off
+    org.hibernate.SQL: off
+    # Hibernate prints the whole JDBC URL when it starts, and a URL can hold a user name and password. The report
+    # prints the target as host:port/database only.
+    org.hibernate.orm.connections.pooling: warn

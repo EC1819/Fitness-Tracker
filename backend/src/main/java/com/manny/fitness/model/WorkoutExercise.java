@@ -73,6 +73,15 @@ public class WorkoutExercise {
         this.plannedExerciseName = plannedExercise.getExerciseName();
     }
 
+    // Imported history only: the name of the planned exercise this one replaced, kept as text with no link, because the
+    // plan of that time isn't in the app. An exercise that fills a slot already has its name from fillSlot.
+    public void keepPlannedName(String plannedExerciseName) {
+        if (plannedExercise != null) {
+            throw new IllegalStateException("this exercise fills a planned slot, which already gives its name");
+        }
+        this.plannedExerciseName = plannedExerciseName;
+    }
+
     public void describe(ChangeReason changeReason, String note, List<String> tags) {
         this.changeReason = changeReason;
         this.note = note;

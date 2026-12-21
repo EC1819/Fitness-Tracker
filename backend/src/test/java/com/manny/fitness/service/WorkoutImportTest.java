@@ -1,9 +1,12 @@
 package com.manny.fitness.service;
 
 import com.manny.fitness.dto.ExerciseSetRequest;
+import com.manny.fitness.dto.WorkoutExerciseRequest;
 import com.manny.fitness.dto.WorkoutRequest;
 import com.manny.fitness.dto.WorkoutResponse;
+import com.manny.fitness.dto.WorkoutSetRequest;
 import com.manny.fitness.exception.InvalidFieldException;
+import com.manny.fitness.model.ExerciseStatus;
 import com.manny.fitness.model.PlannedExercise;
 import com.manny.fitness.model.ProgramDay;
 import com.manny.fitness.model.SessionType;
@@ -242,6 +245,43 @@ class WorkoutImportTest {
 
         assertEquals(mondayId, saved.workout().getProgramDay().getId());
         assertEquals(WorkoutSource.IMPORT, saved.workout().getSource());
+    }
+
+    private static WorkoutRequest twoExercises(UUID clientId) {
+        return new WorkoutRequest(clientId, LocalDate.of(2026, 11, 2), null, null, null, null, null, List.of(
+                new WorkoutExerciseRequest(1, "Back squat", null, ExerciseStatus.DONE, null, null, null,
+                        List.of(new WorkoutSetRequest(1, 5, new BigDecimal("185"), null))),
+                new WorkoutExerciseRequest(2, "Leg press", null, ExerciseStatus.DONE, null, null, null,
+                        List.of(new WorkoutSetRequest(1, 10, new BigDecimal("270"), null)))));
+    }
+
+    // The planned name of imported history is saved as text on its exercise, with no planned slot.
+    @Test
+    void anImportKeepsAPlannedNameAsTextWithoutASlot() {
+        service.importWorkout(twoExercises(CLIENT_ID), Map.of(1, "Paused squat"));
+
+        assertEquals(List.of("1 Paused squat null", "2 null null"), jdbc.queryForList("SELECT position || ' ' "
+                + "|| COALESCE(planned_exercise_name, 'null') || ' ' || COALESCE(planned_exercise_id::text, 'null') "
+                + "FROM " + SCHEMA + ".workout_exercises ORDER BY position", String.class));
+    }
+
+    static Stream<Arguments> invalidPlannedNames() {
+        return Stream.of(
+                Arguments.of(Map.of(3, "Paused squat"), "plannedExerciseName", "position 3 has no exercise"),
+                Arguments.of(Map.of(2, " "), "exercises[1].plannedExerciseName", "must not be blank"),
+                Arguments.of(Map.of(1, "x".repeat(101)), "exercises[0].plannedExerciseName",
+                        "size must be between 0 and 100"));
+    }
+
+    @ParameterizedTest(name = "{2}")
+    @MethodSource("invalidPlannedNames")
+    void aWrongPlannedNameIsRefusedAndNothingIsSaved(Map<Integer, String> names, String field, String message) {
+        InvalidFieldException ex = assertThrows(InvalidFieldException.class,
+                () -> service.importWorkout(twoExercises(CLIENT_ID), names));
+
+        assertEquals(field, ex.getField());
+        assertEquals(message, ex.getMessage());
+        assertEquals(0, savedWorkouts());
     }
 
     private String bearer() {
