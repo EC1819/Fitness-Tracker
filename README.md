@@ -1,104 +1,135 @@
 # Fitness Tracker
 
-A mobile-first full-stack fitness tracking application built with React, Spring Boot, and PostgreSQL.
+My private journal for lifting and climbing, built for my phone. It holds my training plan, logs my workouts and climbs, and lets Claude suggest changes to the plan. Nothing changes until I approve it.
 
-Track workouts and body measurements and calculate body fat percentage using the U.S. Navy method and Fat-Free Mass Index (FFMI).
+I used to write my workouts in a notes app and keep switching to another app to see my plan. This puts both in one place.
 
-![Home-Screen.png](docs/screenshots/Home-Screen.png)
-![Body Screen.png](docs/screenshots/Body-Screen.png)
-![Workout Screen.png](docs/screenshots/Workout-Screen.png)
-![Profile Screen.png](docs/screenshots/Profile-Screen.png)
+| Today | Climbing | A suggestion from Claude | Progress |
+|---|---|---|---|
+| ![The Today screen with the week, the plan and a waiting proposal](docs/screenshots/Today.png) | ![The Climbing screen with sends for each grade](docs/screenshots/Climbing.png) | ![A plan change with Approve and Reject buttons](docs/screenshots/Plan-Changes.png) | ![The Progress screen with measurements and personal records](docs/screenshots/Progress.png) |
 
+*The screenshots show made-up data.*
 
-
-
-
-You can demo the web app here: [fitness-tracker-bvkm.onrender.com ](https://fitness-tracker-bvkm.onrender.com/)
-
-The app is hosted on Render's free plan so the first load after a quiet period can take up to a minute while the server wakes up. There is currently no login yet, so the live data is shared demo data. Please don't enter anything personal.
-
+The app runs at [fitness-tracker-bvkm.onrender.com](https://fitness-tracker-bvkm.onrender.com/). It is a single-user app with my own training data, so you'll only see the login page. To try it, [run it yourself](#run-it-yourself).
 
 ## What it does
-- Body measurements: log weight, neck, waist and hip, and see your full history, newest first.
-- Body composition: your current body fat % (U.S. Navy method) and FFMI (fat-free mass index), recalculated every time you log a measurement.
-- Workouts: log a session with several exercises. Enter "3 sets × 10 reps @ 135 lbs" and the app stores each set individually. Bodyweight exercises are supported.
-- Dashboard: latest weight, current stats and this week's workouts at a glance.
-- Built for phones: a mobile-first layout with bottom navigation, plus light and dark themes.
-- Clear errors: plain-language messages like "Weight is required." instead of technical ones, the same style on every screen.
 
-This started as a Java command-line app (version 1), which I rebuilt as a full-stack web app.
+- **Today:** the planned session, this week's progress and what's coming up.
+- **Workout logger:** log set by set with a rest timer, see what I did last time, and spot personal records. If a machine is busy, I can swap or skip an exercise with a reason.
+- **Climbing:** log climbs by grade and attempts. It shows my hardest send, my flashes and a grade pyramid.
+- **Progress:** weekly check-ins, body measurements, body fat % (U.S. Navy method), FFMI (fat-free mass index) and personal records.
+- **Nothing gets lost:** a workout in progress is saved on the phone. If the connection drops while saving, trying again never creates a second copy.
 
-## Tech stack
+## How Claude fits in
 
-- Frontend: React, Vite, plain CSS, ESLint
-- Backend: Java 25, Spring Boot 4 (Spring Web, Spring Data JPA / Hibernate, Bean Validation)
-- Database: PostgreSQL, with schema migrations in Flyway
-- Testing: JUnit 5, Mockito
-- Deployment: Docker, Render (backend + static frontend), Neon (managed PostgreSQL)
+The backend is also an MCP server, which lets an AI assistant use its tools. Claude signs in with OAuth and gets six:
 
+| Tool | What it does |
+|---|---|
+| `get_today`, `get_week`, `get_recent_logs`, `get_program` | Read the plan and the logs |
+| `propose_program_day` | Suggest a new plan for one day |
+| `save_weekly_checkin` | Save the weekly check-in |
 
-## Architecture
-![Architecture](docs/screenshots/Architecture-diagram.png)
+Two rules are enforced in the code, not just in the instructions to Claude:
 
+1. **Claude can't change the plan.** It can only save a proposal, which I approve or reject in the app.
+2. **Pain never leads to more load.** If I logged pain on an exercise in the last 28 days, the server refuses a proposal that adds weight or sets to it.
 
-The backend is organized in layers, each with one job:
+## How it's built
 
-- **Controller**: handles HTTP (URLs, status codes, JSON)
-- **Service**: business logic (rules and calculations)
-- **Repository**: reads and writes the database
+```mermaid
+flowchart LR
+    Phone["React app"] -- "JSON + JWT" --> API["Spring Boot API"]
+    Claude["Claude"] -- "MCP + OAuth" --> API
+    API -- "JPA / SQL" --> DB[("PostgreSQL")]
+```
 
-Requests and responses use DTOs, separate from the database entities, so the API and the database can change independently.
+- **Frontend:** React 19, Vite and plain CSS, with my own small set of UI components
+- **Backend:** Java 25, Spring Boot 4, Spring Security, Spring AI (MCP server), JPA / Hibernate
+- **Database:** PostgreSQL, with Flyway migrations
+- **Hosting:** Render (the backend runs in Docker) and Neon for the database
 
+The backend has 30 REST endpoints in layers: controllers handle HTTP, services hold the rules, and repositories talk to the database.
 
 ## Design decisions
-- Store the measurements, not the results. I store the original measurements in the database and calculate body fat percentage and FFMI when they're needed. This way, if I ever need to correct a formula, the updated results automatically apply to past measurements without having to update the database.
-- Keep calculations separate from the database. MetricsService handles the body fat and FFMI calculations without needing to access the database. This keeps the logic simple, makes it easier to test, and separates calculations from the rest of the application.
-- Manage database changes with Flyway. I use Flyway migrations to create and update the database schema with SQL scripts. Hibernate validates that the Java entities match the schema instead of generating tables automatically. This gives me more control over database changes and lets me track them in Git.
-- Validate data at multiple levels. The frontend checks input before sending it, the backend validates incoming requests, and the database uses CHECK constraints to prevent invalid values from being stored. Each layer provides another opportunity to catch bad data.
-- Reload data after changes. After creating or deleting a measurement or workout, the frontend fetches the updated data from the backend instead of trying to update the displayed information manually. This keeps the UI consistent with what's actually stored in the database.
 
+- **Store measurements, not results.** Body fat, FFMI, records and weekly totals are calculated when needed. If I correct a formula, old entries are right too.
+- **Check data at every level.** The form, the backend and the database (`CHECK` constraints) each refuse bad values.
+- **Keep the history of the plan.** Every change is saved with the old plan, the new plan and who proposed it.
+- **Change the database in small steps.** New structures are added next to the old ones and filled from existing data, so an update can't lose old workouts.
 
-## Bugs I found and fixed
-- Wrong formula for women (from version 1). In the original terminal app, a scanner bug left gender empty, so everyone got the male body fat formula. Sex is now an enum, and a regression test fails if the female formula ever stops being used.
-- Dates shifting by a day. Dates like 2026-11-06 were read as midnight UTC, which displays as Nov 5 in New York. I parse them as local dates now.
-- Same-day entries in random order. Sorting by date alone doesn't define an order for ties in SQL, so a new measurement could show below an older one from the same day, and the stats used the wrong one. Fixed by also sorting by id (newest first).
-- LazyInitializationException after hardening the config. Turning off Spring's open-in-view setting broke loading workouts, because their sets were loaded lazily after the database session had closed. The fix loads workouts and their sets in a single query, which also removed an N+1 query problem (one extra query per workout).
+## Bugs I'm glad I found
 
-## Testing
-- Unit tests for the body fat and FFMI calculations, using values checked by hand, plus edge cases: the female formula needs a hip measurement.
-- Service tests with Mockito that replace the database with a fake repository.
-- Every endpoint is also exercised with IntelliJ HTTP client files in backend/http/.
+- **The wrong body fat formula.** In the first version, a terminal app, an input bug left the gender empty, so everyone got the male formula. Now a test fails if the female formula ever stops being used.
+- **Dates that moved by a day.** `2026-11-06` was read as midnight in UTC, which is still November 5 in Boston. Dates are now read as local dates.
+- **Same-day entries in random order.** Sorting only by date doesn't say which of two entries is newer, so the stats sometimes used the wrong one. Now the id breaks the tie.
+- **One extra query for every workout.** Loading a list of workouts asked the database again for each one's sets (the N+1 problem). Now one query loads them together.
 
+## Run it yourself
+
+You need Java 25, Node 22 and PostgreSQL.
+
+1. Create a database. In `psql`, as an admin:
+
+   ```sql
+   CREATE ROLE fitness_app LOGIN PASSWORD 'choose-a-password';
+   CREATE DATABASE fitness OWNER fitness_app;
+   ```
+
+2. Set these environment variables:
+
+   | Variable | Value |
+   |---|---|
+   | `DB_PASSWORD` | The database password from step 1 |
+   | `APP_USERNAME` | The username you want to log in with |
+   | `APP_PASSWORD_HASH` | A BCrypt hash of your login password, starting with `$2a$` |
+   | `JWT_SECRET` | At least 32 random bytes in Base64: `openssl rand -base64 32` |
+   | `OAUTH_SIGNING_KEY` | An RSA private key (PKCS#8) in Base64, on one line |
+   | `PLAN_START_DATE` | Optional. The first day of your plan, like `2027-01-11` |
+
+   This makes the signing key:
+
+   ```
+   openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 | openssl pkcs8 -topk8 -nocrypt -outform DER | openssl base64 -A
+   ```
+
+3. Start the backend. Flyway creates the tables.
+
+   ```
+   cd backend
+   ./mvnw spring-boot:run
+   ```
+
+4. Start the frontend in a second terminal, and open http://localhost:5173.
+
+   ```
+   cd frontend
+   npm install
+   npm run dev
+   ```
+
+## Tests
+
+- **Backend:** more than 500 tests with JUnit and Mockito. Many run against a real PostgreSQL, including the migrations, the OAuth sign-in and Claude's tools. Make a separate database called `fitness_test`, set `DB_URL` to `jdbc:postgresql://localhost:5432/fitness_test`, and run `./mvnw test`. They refuse to run on a database that isn't on your own computer.
+- **Frontend:** `npm test` checks the logic for records, the week and the workout logger.
 
 ## Project structure
+
 ```
-Fitness-Tracker/
-├── backend/             Spring Boot API
-│   ├── src/main/java/com/manny/fitness/
-│   │   ├── controller/  HTTP endpoints
-│   │   ├── service/     business logic and calculations
-│   │   ├── repository/  database access
-│   │   ├── model/       entities (database tables)
-│   │   ├── dto/         request and response shapes
-│   │   ├── config/      CORS
-│   │   └── exception/   consistent error responses
-│   ├── src/main/resources/db/migration/   Flyway SQL migrations
-│   ├── http/            requests for testing the API
-│   └── Dockerfile
-├── frontend/            React app (Vite)
-│   └── src/             screens, components, helpers
-└── docs/                design docs, sketches, learning notes
+backend/    Spring Boot API, database migrations, MCP server and OAuth
+frontend/   React app
+docs/       design docs, API contract, product rules and learning notes
+DESIGN.md   how the app should look and feel
 ```
 
+Good places to start: the [product rules](docs/product-strategy.md), the [version 2 design](docs/design-v2.md) and [what I learned](docs/LEARNING.md).
 
 ## What's next
 
-Planned additions:
-- Login with Spring Security, so each person's data is private
-- Weight trend chart on the dashboard
-- Personal records and a strength score
-- Goal-date prediction: a small machine-learning model that estimates when you'll reach a goal weight, evaluated against a simple baseline
+- Climbing projects: follow one climb over several sessions
+- More progress and history views
+- Personal milestones and weekly goals that I choose myself
 
 ## How I used AI
 
-I designed the app (data model, API, screens), and wrote the database schema, the first backend features (profile, measurements, metrics) and their tests, and the first React screen by hand. For the rest, I used Claude Code as a pair programmer: I planned each feature, had it implement one piece at a time, reviewed every change, and tested everything myself. My rules for working with it are in CLAUDE.md.
+I designed the app, and wrote the first database schema, the first backend features (profile, measurements and metrics) with their tests, and the first React screen by hand. For the rest, I used Claude Code as a pair programmer: I planned each feature, had it build one piece at a time, and reviewed every change. My rules for working with it are in [CLAUDE.md](CLAUDE.md).
